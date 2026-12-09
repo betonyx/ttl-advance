@@ -70,6 +70,7 @@ enum PrefsSection {
     Spotify,
     TtsModels,
     Moderation,
+    VrHud,
     Addons,
     AddonItem(String),
 }
@@ -155,6 +156,9 @@ pub struct TtlAdvanceApp {
     block_target: Option<(String, String)>,
     confirm_end: bool,
     mic_request: Option<(bool, std::time::Instant)>,
+    vr_hud_process: Option<std::process::Child>,
+    vr_hud_stop_requested: bool,
+    vr_hud_error: Option<String>,
     mic_error: bool,
     errors_only: bool,
 }
@@ -210,6 +214,9 @@ impl TtlAdvanceApp {
             block_target: None,
             confirm_end: false,
             mic_request: None,
+            vr_hud_process: None,
+            vr_hud_stop_requested: false,
+            vr_hud_error: None,
             mic_error: false,
             errors_only: false,
         }
@@ -217,7 +224,7 @@ impl TtlAdvanceApp {
 
     fn apply_theme_if_needed(&mut self, ctx: &egui::Context) {
         if self.font_language != self.config.language || self.font_language.is_empty() {
-            crate::theme::install_cjk_fallback_fonts(ctx, &self.config.language);
+            crate::theme::install_chat_fallback_fonts(ctx, &self.config.language);
             self.font_language.clone_from(&self.config.language);
             if let Ok(mut prefs) = self.ui_prefs.write() {
                 prefs.language.clone_from(&self.config.language);
@@ -367,12 +374,149 @@ impl TtlAdvanceApp {
         }
         let _ = self.moderation.try_enqueue(OutboundAction::Mod {
             kind: parsed.kind,
+            target_nickname: self.recent_viewer_nickname(&parsed.target_username),
             target_username: parsed.target_username,
-            target_nickname: None,
             actor: msg.username.clone(),
             reason: parsed.reason,
             announce_in_chat: self.config.moderation.announce_mod_actions,
         });
+    }
+
+    fn render_vr_hud_layout(&mut self, ui: &mut Ui) {
+        let layout = &mut self.config.vr_hud;
+        let mut changed = false;
+        ui.horizontal_wrapped(|ui| {
+            changed |= ui.add(
+                egui::DragValue::new(&mut layout.text_size).range(18..=26).prefix("Text size "),
+            ).changed();
+            changed |= ui.add(
+                egui::DragValue::new(&mut layout.rows).range(2..=12).prefix("Rows "),
+            ).changed();
+            changed |= ui.add(
+                egui::Slider::new(&mut layout.opacity, 20..=100).suffix("%").text("Opacity"),
+            ).changed();
+            changed |= ui.add(
+                egui::Slider::new(&mut layout.scale, 60..=160).suffix("%").text("Physical size"),
+            ).changed();
+        });
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Default attachment");
+            for (mode, label) in [
+                ("left_hand", "Left hand"),
+                ("right_hand", "Right hand"),
+                ("torso", "Torso"),
+                ("world", "World"),
+                ("hmd", "Headset"),
+            ] {
+                let selected = match layout.attach.as_str() {
+                    "left" | "left_inner" => "left_hand",
+                    "right" | "right_inner" => "right_hand",
+                    other => other,
+                };
+                if ui.selectable_label(selected == mode, label).clicked() {
+                    layout.attach = mode.to_owned();
+                    changed = true;
+                }
+            }
+        });
+        if changed && let Ok(mut prefs) = self.ui_prefs.write() {
+            prefs.vr_hud = layout.clone();
+        }
+    }
+
+    fn launch_vr_hud(&mut self) -> std::io::Result<()> {
+        let current_dir = std::env::current_dir()?;
+        let relative_script = Path::new("addons/steamvr-hud/steamvr_hud.py");
+        let directory = if current_dir.join(relative_script).is_file() {
+            current_dir
+        } else {
+            std::env::current_exe()?
+                .parent()
+                .ok_or_else(|| std::io::Error::other("Cannot locate the TTL ADVANCE folder"))?
+                .to_owned()
+        };
+        if !directory.join(relative_script).is_file() {
+            return Err(std::io::Error::other("Cannot find addons/steamvr-hud/steamvr_hud.py"));
+        }
+        let log = std::fs::File::create("steamvr_hud.log")?;
+        let rows = self.config.vr_hud.rows.to_string();
+        let opacity = self.config.vr_hud.opacity.to_string();
+        let panel_scale = self.config.vr_hud.scale.to_string();
+        let api = format!("http://127.0.0.1:{}", self.event_bus_port);
+        for python in ["python", "py"] {
+            let mut cmd = std::process::Command::new(python);
+            cmd.current_dir(&directory)
+                .env("TTL_API_BASE", &api)
+                .env("PYTHONUTF8", "1")
+                .arg("-u")
+                .arg(relative_script)
+                .args([
+                    "--rows", &rows,
+                    "--attach", &self.config.vr_hud.attach,
+                    "--opacity", &opacity,
+                    "--scale", &panel_scale,
+                ])
+                .stdout(log.try_clone()?)
+                .stderr(log.try_clone()?);
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt as _;
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                cmd.creation_flags(CREATE_NO_WINDOW);
+            }
+            match cmd.spawn() {
+                Ok(child) => {
+                    self.vr_hud_process = Some(child);
+                    self.vr_hud_stop_requested = false;
+                    self.vr_hud_error = None;
+                    return Ok(());
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
+            }
+        }
+        Err(std::io::Error::new(std::io::ErrorKind::NotFound, "Python was not found on PATH"))
+    }
+
+    fn stop_vr_hud(&mut self) {
+        if let Some(child) = self.vr_hud_process.as_mut() {
+            match child.kill() {
+                Ok(()) => self.vr_hud_stop_requested = true,
+                Err(err) => self.vr_hud_error = Some(format!("Could not stop SteamVR HUD: {err}")),
+            }
+        }
+    }
+
+    fn poll_vr_hud(&mut self) {
+        let Some(child) = self.vr_hud_process.as_mut() else { return };
+        let error = match child.try_wait() {
+            Ok(None) => return,
+            Ok(Some(status)) if status.success() || self.vr_hud_stop_requested => None,
+            Ok(Some(status)) => {
+                let log = std::fs::read_to_string("steamvr_hud.log").unwrap_or_default();
+                let detail = log.lines().rev().find(|line| {
+                    !line.trim().is_empty() && !line.starts_with("Live events disconnected")
+                });
+                Some(detail.map_or_else(|| format!("HUD exited ({status})"), str::to_owned))
+            }
+            Err(err) => Some(format!("Could not check the HUD process: {err}")),
+        };
+        self.vr_hud_process = None;
+        if let Some(error) = error {
+            self.push_log("error", format!("SteamVR HUD: {error}"));
+            self.vr_hud_error = Some(error);
+        }
+    }
+
+    fn recent_viewer_nickname(&self, username: &str) -> Option<String> {
+        self.feed
+            .iter()
+            .rev()
+            .find(|item| {
+                item.username.eq_ignore_ascii_case(username.trim_start_matches('@'))
+                    && !item.nickname.is_empty()
+            })
+            .map(|item| item.nickname.clone())
     }
 
     fn submit_chat_input(&mut self) {
@@ -380,29 +524,22 @@ impl TtlAdvanceApp {
         if trimmed.is_empty() {
             return;
         }
-        self.chat_input.clear();
 
-        if let Some(parsed) = parse_mod_command(&trimmed) {
-            let _ = self.moderation.try_enqueue(OutboundAction::Mod {
+        let action = if let Some(parsed) = parse_mod_command(&trimmed) {
+            OutboundAction::Mod {
                 kind: parsed.kind,
+                target_nickname: self.recent_viewer_nickname(&parsed.target_username),
                 target_username: parsed.target_username,
-                target_nickname: None,
                 actor: "streamer".to_owned(),
                 reason: parsed.reason,
                 announce_in_chat: self.config.moderation.announce_streamer_actions,
-            });
+            }
         } else {
-            self.push_feed(FeedItem {
-                stripe: FeedStripe::Streamer,
-                badge: "[ME]".to_owned(),
-                username: self.config.tiktok_handle.clone(),
-                nickname: "Streamer".to_owned(),
-                body: trimmed.clone(),
-                can_moderate: false,
-            });
-            let _ = self
-                .moderation
-                .try_enqueue(OutboundAction::SendChat { text: trimmed });
+            OutboundAction::SendChat { text: trimmed }
+        };
+        match self.moderation.try_enqueue(action) {
+            Ok(()) => self.chat_input.clear(),
+            Err(err) => self.push_log("error", format!("Could not queue TikTok action: {err}")),
         }
     }
 
@@ -702,6 +839,7 @@ impl TtlAdvanceApp {
                             (PrefsSection::Spotify, "Spotify Premium"),
                             (PrefsSection::TtsModels, "TTS & Voice Models"),
                             (PrefsSection::Moderation, "Moderation"),
+                            (PrefsSection::VrHud, "VR HUD"),
                             (PrefsSection::Addons, "Addons"),
                         ] {
                             let active = self.prefs_section == sec;
@@ -1169,6 +1307,12 @@ impl TtlAdvanceApp {
                     );
                 });
             }
+            PrefsSection::VrHud => {
+                ui.heading("SteamVR HUD");
+                self.render_vr_hud_layout(ui);
+                ui.weak("The default attachment applies the next time you launch the HUD.");
+                ui.weak("Hold Grab panel to reposition. Headset keeps a fixed distance.");
+            }
             PrefsSection::Addons => {
                 ui.heading("Installed Addons");
                 ui.separator();
@@ -1195,46 +1339,8 @@ impl TtlAdvanceApp {
                     ui.label(format!("ID: {} | Version: {} | Kind: {}", a.id, a.version, a.kind));
                     ui.label(format!("Entry: {}", a.entry.as_deref().unwrap_or("-")));
                     ui.label(format!("Permissions: {:?}", a.permissions));
-                    if a.id == "steamvr-hud" {
-                        ui.add_space(8.0);
-                        ui.separator();
-                        ui.strong("SteamVR HUD Layout");
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("Text size");
-                            if ui.add(egui::Slider::new(&mut self.config.vr_hud.text_size, 18..=26).suffix(" px")).changed()
-                                && let Ok(mut prefs) = self.ui_prefs.write()
-                            {
-                                prefs.vr_hud.text_size = self.config.vr_hud.text_size;
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Panel Height (messages / songs):");
-                            if ui
-                                .add(egui::DragValue::new(&mut self.config.vr_hud.rows).range(2..=12))
-                                .changed()
-                                && let Ok(mut g) = self.ui_prefs.write()
-                            {
-                                g.vr_hud.rows = self.config.vr_hud.rows;
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label("Default Attachment:");
-                            for (val, lbl) in [
-                                ("left", "Left Wrist"),
-                                ("right", "Right Wrist"),
-                                ("hmd", "Headset (HMD)"),
-                            ] {
-                                if ui
-                                    .selectable_label(self.config.vr_hud.attach == val, lbl)
-                                    .clicked()
-                                {
-                                    self.config.vr_hud.attach = val.to_owned();
-                                    if let Ok(mut g) = self.ui_prefs.write() {
-                                        g.vr_hud.attach = self.config.vr_hud.attach.clone();
-                                    }
-                                }
-                            }
-                        });
+                    if a.id == "steamvr-hud" && ui.button("VR HUD settings").clicked() {
+                        self.prefs_section = PrefsSection::VrHud;
                     }
                     ui.add_space(8.0);
                     if ui.button("Open Addon Folder").clicked() {
@@ -1284,6 +1390,7 @@ impl eframe::App for TtlAdvanceApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.apply_theme_if_needed(ctx);
         self.drain_events();
+        self.poll_vr_hud();
         if !self.show_prefs && self.block_target.is_none() {
             for (key, tab) in [
                 (egui::Key::Num1, DockTab::Chat),
@@ -1325,6 +1432,7 @@ impl eframe::App for TtlAdvanceApp {
         {
             let mut viewer = PanelViewer { app: self };
             DockArea::new(&mut dock_state)
+                .show_leaf_collapse_buttons(false)
                 .style(Style::from_egui(ctx.style().as_ref()))
                 .show(ctx, &mut viewer);
         }
@@ -1443,6 +1551,7 @@ impl PanelViewer<'_> {
                             ui.painter().rect_filled(rect, 2.0, stripe_col);
 
                             ui.vertical(|ui| {
+                                ui.set_max_width((full_w - 16.0).max(32.0));
                                 ui.horizontal_wrapped(|ui| {
                                     if !item.badge.is_empty() {
                                         ui.strong(&item.badge);
@@ -1450,7 +1559,7 @@ impl PanelViewer<'_> {
                                     ui.strong(&item.nickname);
                                     ui.weak(format!("@{}", item.username));
                                 });
-                                ui.label(&item.body);
+                                ui.add(egui::Label::new(&item.body).wrap());
                             });
 
                         });
@@ -1845,40 +1954,25 @@ impl PanelViewer<'_> {
             }
 
             ui.separator();
-            ui.strong("Standalone SteamVR HUD (No OVR Toolkit)");
+            ui.strong("VR HUD");
+            self.app.render_vr_hud_layout(ui);
             ui.horizontal_wrapped(|ui| {
-                ui.label("Text size");
-                if ui.add(egui::DragValue::new(&mut self.app.config.vr_hud.text_size).range(18..=26)).changed()
-                    && let Ok(mut prefs) = self.app.ui_prefs.write()
-                {
-                    prefs.vr_hud.text_size = self.app.config.vr_hud.text_size;
-                }
-                ui.label("Rows:");
-                if ui
-                    .add(egui::DragValue::new(&mut self.app.config.vr_hud.rows).range(2..=12))
-                    .changed()
-                    && let Ok(mut g) = self.app.ui_prefs.write()
-                {
-                    g.vr_hud.rows = self.app.config.vr_hud.rows;
-                }
-                if ui.button("Launch SteamVR HUD").clicked() {
-                    let rows_arg = self.app.config.vr_hud.rows.to_string();
-                    let attach_arg = self.app.config.vr_hud.attach.clone();
-                    match std::process::Command::new("python")
-                        .args([
-                            "addons/steamvr-hud/steamvr_hud.py",
-                            "--rows",
-                            &rows_arg,
-                            "--attach",
-                            &attach_arg,
-                        ])
-                        .spawn()
-                    {
-                        Ok(_) => self.app.push_log("info", "Launched SteamVR HUD overlay.".to_owned()),
-                        Err(err) => self.app.push_log("error", format!("Failed to launch SteamVR HUD: {err}")),
+                if self.app.vr_hud_process.is_some() {
+                    if ui.add_enabled(!self.app.vr_hud_stop_requested, egui::Button::new("Stop standalone HUD")).clicked() {
+                        self.app.stop_vr_hud();
                     }
+                } else if ui.button("Launch standalone HUD").clicked()
+                    && let Err(err) = self.app.launch_vr_hud()
+                {
+                    self.app.vr_hud_error = Some(err.to_string());
                 }
             });
+            if let Some(error) = &self.app.vr_hud_error {
+                ui.colored_label(ui.visuals().error_fg_color, error);
+                if Path::new("steamvr_hud.log").is_file() && ui.button("Open HUD log").clicked() {
+                    let _ = open::that("steamvr_hud.log");
+                }
+            }
         });
     }
 

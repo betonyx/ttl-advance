@@ -51,24 +51,44 @@ except ImportError:
     JoinEvent = None
 
 
+try:
+    from TikTokLive.events import EmoteChatEvent
+except ImportError:
+    EmoteChatEvent = None
+
+
 def extract_user(user: Any) -> tuple[str, str, str, bool]:
     """Returns (numeric_id, username, nickname, is_moderator)."""
-    raw_id = getattr(user, "id", None) or getattr(user, "user_id", None)
-    numeric_id = str(raw_id).strip() if raw_id not in (None, 0, "") else "0"
-    username = str(
-        getattr(user, "unique_id", "")
-        or getattr(user, "display_id", "")
-        or getattr(user, "username", "")
-        or numeric_id
-        or "anon"
-    ).strip()
-    nickname = str(getattr(user, "nickname", "") or username).strip() or username
+    def first_text(*fields: str) -> str:
+        for field in fields:
+            if value := str(getattr(user, field, "") or "").strip():
+                return value
+        return ""
+
+    numeric_id = first_text("id", "id_str", "user_id") or "0"
+    username = first_text("unique_id", "display_id", "username")
+    nickname = first_text("nickname", "display_name", "name") or username
+    if not username:
+        username = numeric_id if numeric_id != "0" else "unknown"
     user_attr = getattr(user, "user_attr", None) or getattr(user, "user_attributes", None)
     is_mod = bool(
         getattr(user_attr, "is_admin", False)
         or getattr(user, "is_moderator", False)
     )
-    return numeric_id, username, nickname, is_mod
+    return numeric_id, username, nickname or username, is_mod
+
+
+def comment_with_emotes(text: str, count: int) -> str:
+    if not count:
+        return text
+    placeholder = "[TikTok emote]"
+    embedded = min(count, text.count("\ufffc"))
+    text = text.replace("\ufffc", placeholder, embedded)
+    remaining = count - embedded
+    if remaining:
+        suffix = placeholder if remaining == 1 else f"[{remaining} TikTok emotes]"
+        text = f"{text} {suffix}".strip()
+    return text
 
 
 def is_device_blocked(err_text: str) -> bool:
@@ -116,13 +136,9 @@ class ReadOnlyBridge:
                 async def on_disconnect(_: DisconnectEvent) -> None:
                     emit({"type": "status", "connected": False, "text": "Disconnected, reconnecting..."})
 
-                @client.on(CommentEvent)
-                async def on_comment(event: CommentEvent) -> None:
+                def emit_comment(event: Any, text: str) -> None:
                     msg_id = getattr(getattr(event, "common", None), "msg_id", None)
-                    if self.is_dup(msg_id):
-                        return
-                    text = (getattr(event, "comment", "") or getattr(event, "content", "")).strip()
-                    if not text:
+                    if not text or self.is_dup(msg_id):
                         return
                     uid, username, nickname, is_mod = extract_user(getattr(event, "user", None))
                     emit({
@@ -134,6 +150,18 @@ class ReadOnlyBridge:
                         "is_moderator": is_mod,
                         "text": text,
                     })
+
+                @client.on(CommentEvent)
+                async def on_comment(event: CommentEvent) -> None:
+                    text = (getattr(event, "comment", "") or getattr(event, "content", "")).strip()
+                    emotes = getattr(event, "emotes", None) or ()
+                    emit_comment(event, comment_with_emotes(text, len(emotes)))
+
+                if EmoteChatEvent is not None:
+                    @client.on(EmoteChatEvent)
+                    async def on_emote(event: EmoteChatEvent) -> None:
+                        emotes = getattr(event, "emote_list", None) or ()
+                        emit_comment(event, comment_with_emotes("", max(1, len(emotes))))
 
                 @client.on(GiftEvent)
                 async def on_gift(event: GiftEvent) -> None:

@@ -167,13 +167,14 @@ pub fn hex_to_color(hex: &str) -> Color32 {
 
 /// Loads system CJK fallback fonts (Japanese + Simplified/Traditional Chinese) into `egui`
 /// so non-Latin scripts render crisply instead of missing-glyph squares (`□□□`).
-pub fn install_cjk_fallback_fonts(ctx: &egui::Context, language: &str) {
+pub fn install_chat_fallback_fonts(ctx: &egui::Context, language: &str) {
     let mut fonts = egui::FontDefinitions::default();
     let mut candidates = [
         ("ja-JP", "meiryo.ttc", 0.09),
         ("zh-CN", "msyh.ttc", 0.08),
         ("zh-TW", "msjh.ttc", 0.08),
         ("ja-JP", "YuGothR.ttc", 0.10),
+        ("zh-TW", "mingliub.ttc", 0.08),
         ("zh-CN", "simhei.ttf", 0.06),
     ];
     candidates.sort_by_key(|(locale, _, _)| *locale != language);
@@ -193,6 +194,17 @@ pub fn install_cjk_fallback_fonts(ctx: &egui::Context, language: &str) {
         let mut data = egui::FontData::from_owned(bytes);
         data.tweak.y_offset_factor = offset;
         fonts.font_data.insert(file.into(), data.into());
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push(file.into());
+        }
+    }
+    // egui 0.31 draws monochrome outlines even when the system font contains color layers.
+    for file in [
+        "seguiemj.ttf", "seguisym.ttf", "cambria.ttc", "malgun.ttf",
+        "Nirmala.ttc", "LeelawUI.ttf", "javatext.ttf", "ARIALUNI.TTF",
+    ] {
+        let Ok(bytes) = std::fs::read(root.join(file)) else { continue };
+        fonts.font_data.insert(file.into(), egui::FontData::from_owned(bytes).into());
         for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
             fonts.families.entry(family).or_default().push(file.into());
         }

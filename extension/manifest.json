@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TTL ADVANCE — Low-RAM Browser Bridge",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Write-only moderation bridge and video-stream blocker for TTL ADVANCE on www.tiktok.com/@user/live.",
   "permissions": ["storage", "tabs", "declarativeNetRequest"],
   "host_permissions": [

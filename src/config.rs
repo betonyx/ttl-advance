@@ -49,7 +49,7 @@ impl Default for ObsConfig {
     }
 }
 
-/// Standalone SteamVR HUD layout settings (height measured in chat/song rows).
+/// Standalone SteamVR HUD settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VrHudConfig {
@@ -57,8 +57,12 @@ pub struct VrHudConfig {
     pub text_size: u8,
     /// Visible height in messages / songs (default 5).
     pub rows: usize,
-    /// Default 3D attachment: `"left"`, `"right"`, or `"hmd"`.
+    /// Default attachment used when launching the HUD.
     pub attach: String,
+    /// Default panel opacity in percent.
+    pub opacity: u8,
+    /// Physical width as a percentage of the selected attachment's default.
+    pub scale: u8,
 }
 
 impl Default for VrHudConfig {
@@ -66,7 +70,9 @@ impl Default for VrHudConfig {
         Self {
             text_size: 22,
             rows: 5,
-            attach: "left".to_owned(),
+            attach: "left_hand".to_owned(),
+            opacity: 96,
+            scale: 100,
         }
     }
 }
@@ -538,6 +544,16 @@ fn sanitize_profile_name(raw: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn older_vr_settings_keep_the_anchor_and_get_default_opacity() -> anyhow::Result<()> {
+        let config: super::VrHudConfig = toml::from_str("rows = 8\nattach = \"right\"\nmode = \"ovr_toolkit\"")?;
+        assert_eq!(config.rows, 8);
+        assert_eq!(config.attach, "right");
+        assert_eq!(config.opacity, super::VrHudConfig::default().opacity);
+        assert_eq!(config.scale, super::VrHudConfig::default().scale);
+        Ok(())
+    }
+
     use super::*;
 
     #[test]

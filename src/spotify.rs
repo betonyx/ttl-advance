@@ -11,7 +11,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -41,15 +41,24 @@ struct TrackMeta {
     explicit: bool,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum PlaybackAction {
+    Next,
+    Toggle,
+    AdjustVolume(i8),
+}
+
 /// Commands sent from UI, OAuth callback, or VR Control API to the Spotify manager.
-#[derive(Debug, Clone)]
-pub enum SpotifyCommand {
+#[derive(Debug)]
+enum SpotifyCommand {
     UpdateConfig(SpotifyConfig),
     ExchangeCode { code: String, redirect_uri: String },
-    NextTrack,
+    Playback {
+        action: PlaybackAction,
+        reply: Option<oneshot::Sender<Result<(), String>>>,
+    },
     SkipSong(String),
     BanSong { id: Option<String>, title: String, uri: String },
-    TogglePlayPause,
     ClearQueue,
     ManualRequest { requester: String, query: String },
 }
@@ -85,7 +94,10 @@ impl SpotifyHandle {
     }
 
     pub fn next_track(&self) {
-        let _ = self.cmd_tx.try_send(SpotifyCommand::NextTrack);
+        let _ = self.cmd_tx.try_send(SpotifyCommand::Playback {
+            action: PlaybackAction::Next,
+            reply: None,
+        });
     }
 
     pub fn skip_song(&self, id: String) {
@@ -99,7 +111,21 @@ impl SpotifyHandle {
     }
 
     pub fn toggle_play_pause(&self) {
-        let _ = self.cmd_tx.try_send(SpotifyCommand::TogglePlayPause);
+        let _ = self.cmd_tx.try_send(SpotifyCommand::Playback {
+            action: PlaybackAction::Toggle,
+            reply: None,
+        });
+    }
+
+    pub async fn control_playback(&self, action: PlaybackAction) -> Result<(), String> {
+        let (reply, result) = oneshot::channel();
+        self.cmd_tx
+            .try_send(SpotifyCommand::Playback { action, reply: Some(reply) })
+            .map_err(|_| "Spotify worker is busy or unavailable".to_owned())?;
+        tokio::time::timeout(Duration::from_secs(30), result)
+            .await
+            .map_err(|_| "Spotify did not confirm the command in time".to_owned())?
+            .map_err(|_| "Spotify worker stopped".to_owned())?
     }
 
     pub fn clear_queue(&self) {
@@ -176,7 +202,7 @@ pub fn spawn_spotify_worker(
                 () = cancel.cancelled() => break,
                 _ = poll_tick.tick() => {
                     if (!tokens.access_token.is_empty() || !tokens.refresh_token.is_empty())
-                        && let Some((is_playing, track)) = fetch_currently_playing(&http, &cfg, &mut tokens, &requested_by_uri).await
+                        && let Some((is_playing, track, volume_percent)) = fetch_playback_state(&http, &cfg, &mut tokens, &requested_by_uri).await
                     {
                         playing = is_playing;
                         if let Some(t) = track {
@@ -187,6 +213,11 @@ pub fn spawn_spotify_worker(
                                 }
                             }
                             now_playing = Some(t);
+                        } else {
+                            now_playing = None;
+                        }
+                        if let Ok(mut snap) = snapshot.write() {
+                            snap.volume_percent = volume_percent;
                         }
                         let conn = !tokens.refresh_token.is_empty() || !tokens.access_token.is_empty();
                         publish_music(&snapshot, &event_tx, conn, playing, &now_playing, &queue);
@@ -216,38 +247,96 @@ pub fn spawn_spotify_worker(
                                 }
                             }
                         }
-                        SpotifyCommand::NextTrack => {
-                            let still_win = Duration::from_secs(cfg.still_watching_minutes.max(1) * 60);
-                            while let Some(front) = queue.front() {
-                                if front.requester_id == "streamer"
-                                    || is_still_watching(&presence, &front.requester_id, still_win)
-                                {
-                                    break;
-                                }
-                                if let Some(cand) = queue.pop_front() {
-                                    let _ = event_tx.send(AppEvent::SystemNotice {
-                                        level: "info".to_owned(),
-                                        message: format!(
-                                            "Auto-skipped '{}' (requester @{} no longer active).",
-                                            cand.title, cand.requester
-                                        ),
-                                    });
-                                }
+                        SpotifyCommand::Playback { action, reply } => {
+                            if reply.as_ref().is_some_and(|reply| reply.is_closed()) {
+                                continue;
                             }
-                            if (!tokens.access_token.is_empty() || !tokens.refresh_token.is_empty())
-                                && let Err(err) = spotify_player_post(&http, &cfg, &mut tokens, "https://api.spotify.com/v1/me/player/next").await
-                            {
+                            let volume = snapshot.read().ok().and_then(|snap| snap.volume_percent);
+                            let conn = !tokens.refresh_token.is_empty() || !tokens.access_token.is_empty();
+                            let result = match action {
+                                _ if !conn && reply.is_some() => Err("Connect Spotify first".to_owned()),
+                                PlaybackAction::Next => {
+                                    // Desktop can also step through requests without Spotify.
+                                    let result = if conn {
+                                        spotify_player_post(
+                                            &http, &cfg, &mut tokens, "https://api.spotify.com/v1/me/player/next",
+                                        ).await
+                                    } else {
+                                        Ok(())
+                                    };
+                                    if result.is_ok() {
+                                        let window = Duration::from_secs(cfg.still_watching_minutes.max(1) * 60);
+                                        while queue.front().is_some_and(|song| {
+                                            song.requester_id != "streamer"
+                                                && !is_still_watching(&presence, &song.requester_id, window)
+                                        }) {
+                                            if let Some(song) = queue.pop_front() {
+                                                let _ = event_tx.send(AppEvent::SystemNotice {
+                                                    level: "info".to_owned(),
+                                                    message: format!(
+                                                        "Removed '{}' from requests because @{} is inactive.",
+                                                        song.title, song.requester
+                                                    ),
+                                                });
+                                            }
+                                        }
+                                        if conn {
+                                            // The next poll identifies the track Spotify actually started.
+                                            poll_tick.reset_immediately();
+                                        } else if let Some(next_song) = queue.pop_front() {
+                                            now_playing = Some(next_song);
+                                            playing = true;
+                                        }
+                                    }
+                                    result
+                                }
+                                PlaybackAction::Toggle if !conn => {
+                                    playing = !playing;
+                                    Ok(())
+                                }
+                                PlaybackAction::Toggle => {
+                                    let endpoint = if playing {
+                                        "https://api.spotify.com/v1/me/player/pause"
+                                    } else {
+                                        "https://api.spotify.com/v1/me/player/play"
+                                    };
+                                    let result = spotify_player_put(&http, &cfg, &mut tokens, endpoint, None).await;
+                                    if result.is_ok() {
+                                        playing = !playing;
+                                        poll_tick.reset_immediately();
+                                    }
+                                    result
+                                }
+                                PlaybackAction::AdjustVolume(step) => {
+                                    if let Some(volume) = volume {
+                                        let target = (i16::from(volume) + i16::from(step)).clamp(0, 100) as u8;
+                                        let result = spotify_player_put(
+                                            &http, &cfg, &mut tokens,
+                                            "https://api.spotify.com/v1/me/player/volume", Some(target),
+                                        ).await;
+                                        if result.is_ok() {
+                                            if let Ok(mut snap) = snapshot.write() {
+                                                snap.volume_percent = Some(target);
+                                            }
+                                            poll_tick.reset_immediately();
+                                        }
+                                        result
+                                    } else {
+                                        Err("Spotify volume is unavailable for the active device".to_owned())
+                                    }
+                                }
+                            };
+                            if let Err(error) = &result {
                                 let _ = event_tx.send(AppEvent::SystemNotice {
                                     level: "warn".to_owned(),
-                                    message: format!("Spotify Next failed: {err}"),
+                                    message: format!("Spotify playback command failed: {error}"),
                                 });
+                            } else {
+                                publish_music(&snapshot, &event_tx, conn, playing, &now_playing, &queue);
                             }
-                            if let Some(next_song) = queue.pop_front() {
-                                now_playing = Some(next_song);
-                                playing = true;
+                            if let Some(reply) = reply {
+                                let _ = reply.send(result);
                             }
-                            let conn = !tokens.refresh_token.is_empty() || !tokens.access_token.is_empty();
-                            publish_music(&snapshot, &event_tx, conn, playing, &now_playing, &queue);
                         }
                         SpotifyCommand::SkipSong(id) => {
                             if now_playing.as_ref().is_some_and(|s| s.id == id) {
@@ -281,24 +370,6 @@ pub fn spawn_spotify_worker(
                                 level: "info".to_owned(),
                                 message: format!("Banned song: '{key}'."),
                             });
-                            let conn = !tokens.refresh_token.is_empty() || !tokens.access_token.is_empty();
-                            publish_music(&snapshot, &event_tx, conn, playing, &now_playing, &queue);
-                        }
-                        SpotifyCommand::TogglePlayPause => {
-                            playing = !playing;
-                            if !tokens.access_token.is_empty() || !tokens.refresh_token.is_empty() {
-                                let endpoint = if playing {
-                                    "https://api.spotify.com/v1/me/player/play"
-                                } else {
-                                    "https://api.spotify.com/v1/me/player/pause"
-                                };
-                                if let Err(err) = spotify_player_put(&http, &cfg, &mut tokens, endpoint).await {
-                                    let _ = event_tx.send(AppEvent::SystemNotice {
-                                        level: "warn".to_owned(),
-                                        message: format!("Spotify Play/Pause failed: {err}"),
-                                    });
-                                }
-                            }
                             let conn = !tokens.refresh_token.is_empty() || !tokens.access_token.is_empty();
                             publish_music(&snapshot, &event_tx, conn, playing, &now_playing, &queue);
                         }
@@ -556,14 +627,16 @@ fn publish_music(
     now_playing: &Option<QueuedSong>,
     queue: &VecDeque<QueuedSong>,
 ) {
-    let snap = MusicSnapshot {
+    let mut snap = MusicSnapshot {
         connected,
         playing,
         now_playing: now_playing.clone(),
         queue: queue.iter().cloned().collect(),
+        volume_percent: None,
     };
-    if let Ok(mut g) = snapshot.write() {
-        *g = snap.clone();
+    if let Ok(mut stored) = snapshot.write() {
+        snap.volume_percent = stored.volume_percent;
+        *stored = snap.clone();
     }
     let _ = event_tx.send(AppEvent::MusicUpdate(Box::new(snap)));
 }
@@ -633,18 +706,18 @@ async fn refresh_if_needed(http: &Client, cfg: &SpotifyConfig, tokens: &mut Spot
     }
 }
 
-async fn fetch_currently_playing(
+async fn fetch_playback_state(
     http: &Client,
     cfg: &SpotifyConfig,
     tokens: &mut SpotifyTokens,
     requested_by_uri: &HashMap<String, (String, String)>,
-) -> Option<(bool, Option<QueuedSong>)> {
+) -> Option<(bool, Option<QueuedSong>, Option<u8>)> {
     if tokens.access_token.is_empty() {
         refresh_if_needed(http, cfg, tokens).await;
     }
     for attempt in 0..2 {
         let resp = http
-            .get("https://api.spotify.com/v1/me/player/currently-playing")
+            .get("https://api.spotify.com/v1/me/player")
             .bearer_auth(&tokens.access_token)
             .send()
             .await
@@ -655,17 +728,27 @@ async fn fetch_currently_playing(
             continue;
         }
         if code == 204 {
-            return Some((false, None));
+            return Some((false, None, None));
         }
         if !resp.status().is_success() {
             return None;
         }
         let val: Value = resp.json().await.ok()?;
         let is_playing = val.get("is_playing").and_then(Value::as_bool).unwrap_or(false);
-        let Some(item) = val.get("item") else {
-            return Some((is_playing, None));
+        let device = &val["device"];
+        let volume_percent = device["volume_percent"]
+            .as_u64()
+            .filter(|&volume| {
+                volume <= 100
+                    && device["supports_volume"].as_bool() != Some(false)
+                    && device["is_restricted"].as_bool() != Some(true)
+            })
+            .map(|volume| volume as u8);
+        let item = &val["item"];
+        let Some(title) = item["name"].as_str() else {
+            return Some((is_playing, None, volume_percent));
         };
-        let title = item.get("name").and_then(Value::as_str)?.to_owned();
+        let title = title.to_owned();
         let artist = item
             .get("artists")
             .and_then(Value::as_array)
@@ -692,6 +775,7 @@ async fn fetch_currently_playing(
                 requester,
                 requester_id,
             }),
+            volume_percent,
         ));
     }
     None
@@ -885,11 +969,16 @@ async fn spotify_player_put(
     cfg: &SpotifyConfig,
     tokens: &mut SpotifyTokens,
     endpoint: &str,
+    volume_percent: Option<u8>,
 ) -> Result<(), String> {
     if tokens.access_token.is_empty() {
         refresh_if_needed(http, cfg, tokens).await;
     }
-    let device_id = resolve_active_device_id(http, cfg, tokens).await;
+    let device_id = if volume_percent.is_none() {
+        resolve_active_device_id(http, cfg, tokens).await
+    } else {
+        None
+    };
     for attempt in 0..2 {
         let mut req = http
             .put(endpoint)
@@ -898,6 +987,9 @@ async fn spotify_player_put(
             .body("");
         if let Some(dev) = &device_id {
             req = req.query(&[("device_id", dev.as_str())]);
+        }
+        if let Some(percent) = volume_percent {
+            req = req.query(&[("volume_percent", percent)]);
         }
         let resp = req.send().await.map_err(|e| e.to_string())?;
         let status = resp.status().as_u16();

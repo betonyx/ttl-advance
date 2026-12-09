@@ -296,6 +296,12 @@ pub fn spawn_moderation_worker(
                 Err(err) => {
                     consecutive_failures = consecutive_failures.saturating_add(1);
                     warn!(error = %err, consecutive_failures, "Outbound TikTok action failed");
+                    if matches!(&action, OutboundAction::SendChat { .. }) {
+                        let _ = event_tx.send(AppEvent::SystemNotice {
+                            level: "error".to_owned(),
+                            message: format!("TikTok chat message failed: {err}"),
+                        });
+                    }
                     if consecutive_failures >= MAX_CONSECUTIVE_FAILURES || err.is_safety_trip() {
                         breaker_open = true;
                         let reason = err.to_string();

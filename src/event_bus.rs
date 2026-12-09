@@ -28,7 +28,7 @@ use crate::moderation::ModerationHandle;
 use crate::obs::ObsHandle;
 use crate::overlay_presets::{PresetStore, scan_overlay_assets};
 use crate::protocol::{AddonManifest, AppEvent, GiftEvent};
-use crate::spotify::SpotifyHandle;
+use crate::spotify::{PlaybackAction, SpotifyHandle};
 use crate::tiktok_ingest::IngestHandle;
 use crate::tracker::TrackerHandle;
 use crate::tts::TtsHandle;
@@ -117,6 +117,7 @@ pub async fn start_event_bus(
         .route("/api/music/state", get(api_music_state))
         .route("/api/music/next", post(api_music_next))
         .route("/api/music/play-pause", post(api_music_toggle))
+        .route("/api/music/volume", post(api_music_volume))
         .route("/api/control/stop-stream", post(api_stop_stream))
         .route("/api/control/obs-mic-mute", post(api_obs_mic_mute))
         .route("/api/control/tts-abort", post(api_tts_abort))
@@ -142,8 +143,9 @@ async fn reject_foreign_origin(req: Request, next: Next) -> Response {
     if req.method() == Method::POST
         && let Some(origin) = req.headers().get(header::ORIGIN).and_then(|v| v.to_str().ok())
     {
-        let allowed = origin.starts_with("http://127.0.0.1")
-            || origin.starts_with("http://localhost");
+        let allowed = reqwest::Url::parse(origin).is_ok_and(|url| {
+            url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost"))
+        });
         if !allowed {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -156,12 +158,28 @@ async fn ws_events_handler(ws: WebSocketUpgrade, State(state): State<BusState>) 
 }
 
 async fn handle_ws_client(mut socket: WebSocket, mut rx: broadcast::Receiver<AppEvent>) {
-    while let Ok(event) = rx.recv().await {
-        let Ok(text) = serde_json::to_string(&event) else {
-            continue;
-        };
-        if socket.send(Message::Text(text.into())).await.is_err() {
-            break;
+    loop {
+        tokio::select! {
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Ping(payload))) => {
+                    if socket.send(Message::Pong(payload)).await.is_err() {
+                        break;
+                    }
+                }
+                Some(Ok(Message::Close(_)) | Err(_)) | None => break,
+                _ => {}
+            },
+            event = rx.recv() => {
+                let event = match event {
+                    Ok(event) => event,
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                };
+                let Ok(text) = serde_json::to_string(&event) else { continue };
+                if socket.send(Message::Text(text.into())).await.is_err() {
+                    break;
+                }
+            }
         }
     }
 }
@@ -242,13 +260,33 @@ async fn api_music_state(State(state): State<BusState>) -> Json<Value> {
 }
 
 async fn api_music_next(State(state): State<BusState>) -> Json<Value> {
-    state.spotify.next_track();
-    Json(json!({ "ok": true }))
+    playback_result(&state.spotify, PlaybackAction::Next).await
 }
 
 async fn api_music_toggle(State(state): State<BusState>) -> Json<Value> {
-    state.spotify.toggle_play_pause();
-    Json(json!({ "ok": true }))
+    playback_result(&state.spotify, PlaybackAction::Toggle).await
+}
+
+#[derive(serde::Deserialize)]
+struct VolumeStep {
+    step: i8,
+}
+
+async fn api_music_volume(
+    State(state): State<BusState>,
+    Json(change): Json<VolumeStep>,
+) -> Json<Value> {
+    if !matches!(change.step, -5 | 5) {
+        return Json(json!({"ok": false, "error": "Volume step must be -5 or 5"}));
+    }
+    playback_result(&state.spotify, PlaybackAction::AdjustVolume(change.step)).await
+}
+
+async fn playback_result(spotify: &SpotifyHandle, action: PlaybackAction) -> Json<Value> {
+    match spotify.control_playback(action).await {
+        Ok(()) => Json(json!({"ok": true})),
+        Err(error) => Json(json!({"ok": false, "error": error})),
+    }
 }
 
 async fn api_overlay_state(State(state): State<BusState>) -> Json<Value> {

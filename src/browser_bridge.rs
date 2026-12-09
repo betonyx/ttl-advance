@@ -7,22 +7,26 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use axum::Router;
+use axum::extract::State;
+use axum::extract::ws::{CloseFrame, Message as WsMessage, WebSocket, WebSocketUpgrade};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use futures_util::{SinkExt, StreamExt};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::{mpsc, oneshot, watch};
-use tokio_tungstenite::accept_hdr_async;
-use tokio_tungstenite::tungstenite::Message as WsMessage;
-use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::protocol::{BridgeStatus, ModActionKind, OutboundAction};
 
+const BRIDGE_PROTOCOL: &str = "ttl-bridge-v1";
+const CLIENT_REPLACED: u16 = 4001;
 const ACTION_TIMEOUT: Duration = Duration::from_secs(12);
 const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(15);
 
@@ -200,88 +204,85 @@ pub async fn start_browser_bridge(
         status_tx,
     });
 
-    let server_shared = Arc::clone(&shared);
+    let routes = Router::new()
+        .route("/bridge", get(upgrade_bridge))
+        .route("/bridge/status", get(check_pairing))
+        .with_state((Arc::clone(&shared), cancel.clone()));
     tokio::spawn(async move {
         info!(port = actual_port, "Browser Bridge listening on 127.0.0.1");
-        loop {
-            tokio::select! {
-                () = cancel.cancelled() => break,
-                res = listener.accept() => {
-                    match res {
-                        Ok((stream, peer)) => {
-                            let s = Arc::clone(&server_shared);
-                            let c = cancel.child_token();
-                            tokio::spawn(async move {
-                                handle_connection(stream, peer, s, c).await;
-                            });
-                        }
-                        Err(err) => {
-                            warn!(error = %err, "Browser Bridge accept error");
-                        }
-                    }
-                }
-            }
+        if let Err(error) = axum::serve(listener, routes)
+            .with_graceful_shutdown(async move { cancel.cancelled().await })
+            .await
+        {
+            warn!(%error, "Browser Bridge listener stopped");
         }
     });
 
     Ok(BrowserBridgeHandle { shared })
 }
 
-async fn handle_connection(
-    stream: TcpStream,
-    peer: SocketAddr,
-    shared: Arc<Shared>,
-    cancel: CancellationToken,
-) {
-    let expected_token = shared.token.clone();
-    let callback = move |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
-        let uri = req.uri();
-        if uri.path() != "/bridge" {
-            return Err(reject(StatusCode::NOT_FOUND));
-        }
-        let provided = uri
-            .query()
-            .and_then(|q| {
-                q.split('&')
-                    .filter_map(|pair| pair.split_once('='))
-                    .find(|(k, _)| *k == "token")
-                    .map(|(_, v)| v)
-            })
-            .unwrap_or("");
-        if !constant_time_eq(provided.as_bytes(), expected_token.as_bytes()) {
-            return Err(reject(StatusCode::UNAUTHORIZED));
-        }
-        Ok(resp)
-    };
+async fn check_pairing(
+    State((shared, _)): State<(Arc<Shared>, CancellationToken)>,
+    headers: HeaderMap,
+) -> Response {
+    let authorized = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .is_some_and(|token| constant_time_eq(token.as_bytes(), shared.token.as_bytes()));
+    let status = if authorized { StatusCode::NO_CONTENT } else { StatusCode::UNAUTHORIZED };
+    (status, [(header::CACHE_CONTROL, "no-store")]).into_response()
+}
 
-    let Ok(ws) = accept_hdr_async(stream, callback).await else {
-        debug!(%peer, "Rejected unauthorized Browser Bridge upgrade");
-        return;
-    };
+async fn upgrade_bridge(
+    State((shared, cancel)): State<(Arc<Shared>, CancellationToken)>,
+    headers: HeaderMap,
+    upgrade: WebSocketUpgrade,
+) -> Response {
+    let offered = headers.get_all(header::SEC_WEBSOCKET_PROTOCOL);
+    let protocols = offered.iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(',').map(str::trim));
+    let mut compatible = false;
+    let mut authorized = false;
+    for protocol in protocols {
+        compatible |= protocol == BRIDGE_PROTOCOL;
+        if let Some(token) = protocol.strip_prefix("ttl-auth.") {
+            authorized |= constant_time_eq(token.as_bytes(), shared.token.as_bytes());
+        }
+    }
+    if !compatible || !authorized {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    upgrade
+        .protocols([BRIDGE_PROTOCOL])
+        .max_message_size(64 * 1024)
+        .on_upgrade(move |ws| handle_connection(ws, shared, cancel))
+}
 
+async fn handle_connection(ws: WebSocket, shared: Arc<Shared>, cancel: CancellationToken) {
     let (cmd_tx, mut cmd_rx) = mpsc::channel::<PendingCmd>(32);
     let slot_cancel = cancel.child_token();
     let conn_id = Uuid::now_v7();
     {
-        if let Ok(mut guard) = shared.active.write() {
-            if let Some(prev) = guard.take() {
-                prev.cancel.cancel();
-            }
-            *guard = Some(ActiveClient {
-                conn_id,
-                ready: false,
-                cmd_tx,
-                cancel: slot_cancel.clone(),
-            });
+        let Ok(mut guard) = shared.active.write() else { return };
+        if let Some(prev) = guard.take() {
+            prev.cancel.cancel();
         }
+        *guard = Some(ActiveClient {
+            conn_id,
+            ready: false,
+            cmd_tx,
+            cancel: slot_cancel.clone(),
+        });
+        let _ = shared.status_tx.send_replace(BridgeStatus {
+            connected: true,
+            ready: false,
+            port: shared.port,
+            page_url: None,
+        });
     }
-    let _ = shared.status_tx.send_replace(BridgeStatus {
-        connected: true,
-        ready: false,
-        port: shared.port,
-        page_url: None,
-    });
-    info!(%peer, "Browser Bridge extension connected");
+    info!("Browser Bridge extension connected");
 
     let (mut ws_tx, mut ws_rx) = ws.split();
     let mut pending: HashMap<String, oneshot::Sender<Result<(), BridgeError>>> = HashMap::new();
@@ -289,7 +290,16 @@ async fn handle_connection(
 
     loop {
         tokio::select! {
-            () = slot_cancel.cancelled() => break,
+            () = slot_cancel.cancelled() => {
+                if !cancel.is_cancelled() {
+                    let close = WsMessage::Close(Some(CloseFrame {
+                        code: CLIENT_REPLACED,
+                        reason: "Another browser is paired".into(),
+                    }));
+                    let _ = tokio::time::timeout(Duration::from_secs(1), ws_tx.send(close)).await;
+                }
+                break;
+            },
             _ = heartbeat.tick() => {
                 if let Ok(text) = serde_json::to_string(&ServerMsg::Ping)
                     && ws_tx.send(WsMessage::Text(text.into())).await.is_err()
@@ -324,16 +334,16 @@ async fn handle_connection(
                 match parsed {
                     ClientMsg::Hello { ready, page_url } => {
                         if let Ok(mut guard) = shared.active.write()
-                            && let Some(slot) = guard.as_mut()
+                            && let Some(slot) = guard.as_mut().filter(|slot| slot.conn_id == conn_id)
                         {
                             slot.ready = ready;
+                            let _ = shared.status_tx.send_replace(BridgeStatus {
+                                connected: true,
+                                ready,
+                                port: shared.port,
+                                page_url,
+                            });
                         }
-                        let _ = shared.status_tx.send_replace(BridgeStatus {
-                            connected: true,
-                            ready,
-                            port: shared.port,
-                            page_url,
-                        });
                     }
                     ClientMsg::Pong => {}
                     ClientMsg::ActionResult { id, ok, error, safety_blocked } => {
@@ -360,17 +370,10 @@ async fn handle_connection(
     for (_, reply_tx) in pending.drain() {
         let _ = reply_tx.send(Err(BridgeError::NotConnected));
     }
-    let cleared_active = if let Ok(mut guard) = shared.active.write() {
-        if guard.as_ref().is_some_and(|c| c.conn_id == conn_id) {
-            *guard = None;
-            true
-        } else {
-            false
-        }
-    } else {
-        false
-    };
-    if cleared_active {
+    if let Ok(mut guard) = shared.active.write()
+        && guard.as_ref().is_some_and(|client| client.conn_id == conn_id)
+    {
+        *guard = None;
         let _ = shared.status_tx.send_replace(BridgeStatus {
             connected: false,
             ready: false,
@@ -378,13 +381,7 @@ async fn handle_connection(
             page_url: None,
         });
     }
-    info!(%peer, "Browser Bridge extension disconnected");
-}
-
-fn reject(code: StatusCode) -> ErrorResponse {
-    let mut resp = ErrorResponse::new(None);
-    *resp.status_mut() = code;
-    resp
+    info!("Browser Bridge extension disconnected");
 }
 
 fn hex_encode(bytes: &[u8]) -> String {

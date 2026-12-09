@@ -303,6 +303,11 @@ fn spawn_python_process(
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        #[cfg(windows)]
+        {
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            cmd.creation_flags(CREATE_NO_WINDOW);
+        }
 
         match cmd.spawn() {
             Ok(child) => return Ok(child),

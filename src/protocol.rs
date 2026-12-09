@@ -203,6 +203,8 @@ pub struct MusicSnapshot {
     pub connected: bool,
     pub playing: bool,
     pub now_playing: Option<QueuedSong>,
+    #[serde(default)]
+    pub volume_percent: Option<u8>,
     pub queue: Vec<QueuedSong>,
 }
 

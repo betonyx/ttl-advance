@@ -1,3 +1,4 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! TTL ADVANCE — Lightweight, modular TikTok Live companion for OBS (MIT).
 
 mod browser_bridge;
