@@ -1,5 +1,7 @@
 # TTL ADVANCE
 
+**English** · [Español (México)](README.es-MX.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+
 A lightweight, modular, **MIT-licensed** TikTok Live companion for **OBS Studio**, built in **Rust** (`egui` + `egui_dock` + `tokio`).
 
 TTL ADVANCE keeps video encoding and scenes inside OBS (via Restream.io or your official ingest) while giving you an ultra-lightweight (~25–40 MB RAM) dockable desktop workspace for live chat, 1-click moderation, OBS control, and an open local Event Bus for overlays, Universal OSC, and addons.
@@ -55,12 +57,14 @@ cargo run --release
 
 ## Documentation
 
-- [User Manual (Themes, Languages, Spotify, TTS, Buddies, SteamVR)](docs/USER_MANUAL.md)
-- [Architecture & Safety Model](docs/ARCHITECTURE.md)
-- [Local Overlay Studio & OBS Scene Guide](docs/OVERLAY_STUDIO.md)
-- [Universal OSC Router Guide](docs/OSC_GUIDE.md)
-- [Addon Protocol v1 & Event Bus](docs/ADDON_PROTOCOL.md)
-- [Release & Packaging Guide](docs/RELEASE_PACKAGING.md)
+All guides are available in **English**, **Spanish (Mexico)**, **Japanese**, and **Simplified Chinese**. Start at the [documentation hub](docs/README.md).
+
+- [User Manual (Themes, Languages, Spotify, TTS, Buddies, SteamVR)](docs/en/USER_MANUAL.md)
+- [Architecture & Safety Model](docs/en/ARCHITECTURE.md)
+- [Local Overlay Studio & OBS Scene Guide](docs/en/OVERLAY_STUDIO.md)
+- [Universal OSC Router Guide](docs/en/OSC_GUIDE.md)
+- [Addon Protocol v1 & Event Bus](docs/en/ADDON_PROTOCOL.md)
+- [Release & Packaging Guide](docs/en/RELEASE_PACKAGING.md)
 - [Contributing Guide](CONTRIBUTING.md)
 
 ---

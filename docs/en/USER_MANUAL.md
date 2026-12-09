@@ -89,11 +89,22 @@ Add a **Live Buddies** widget in Overlay Studio (`http://127.0.0.1:17845/editor`
 
 ## 7. Standalone SteamVR HUD Addon (No OVR Toolkit Required)
 
-Works directly with **SteamVR** via OpenVR's `IVROverlay` API:
+### Using the standalone HUD
+
+Set the default attachment, opacity, physical size, text size, and row count under **Preferences → VR HUD**. Choose **OSC & VR → Launch standalone HUD** to open it directly in SteamVR. It uses the OpenVR `IVROverlay` API.
+
+Install the Python dependencies once if needed. You can also start the HUD from the project folder:
 
 ```powershell
-pip install openvr pillow websockets
+python -m pip install openvr pillow websockets glfw PyOpenGL
 python addons/steamvr-hud/steamvr_hud.py
 ```
 
-Displays live chat, local clock, OBS stream uptime, Spotify Now Playing, and interactive VR laser-pointer buttons (**Play/Pause**, **Skip Song**, **PANIC MUTE TTS**, and safety-gated **Double-Click End Stream**).
+The panel shows live chat, the local clock, OBS stream status, and the song request queue. Buttons control Spotify playback and volume, stop speech, mute the OBS microphone, and change the panel attachment.
+
+### Placing and operating the panel
+
+- **Place** switches between either wrist, either hand, torso, headset, and the room. Torso placement estimates body position from headset tracking. It does not require a tracker. This menu also has session-only opacity controls; Preferences sets the saved default.
+- To pin the panel exactly where you want, use **Grab panel** while the SteamVR dashboard is closed. Aim at the button, hold the trigger, move the controller, then release. The panel stays fixed in that spot for the current HUD session.
+- The controller pointer follows the surface of the panel. Press and release the trigger on the same button to activate it. In a wrist or hand mode, use the opposite controller.
+- The HUD does not put VRChat into dashboard input mode. VRChat can still receive the trigger while the dashboard is closed.
