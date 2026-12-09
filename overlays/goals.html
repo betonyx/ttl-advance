@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TTL ADVANCE — Stream Goals</title>
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: transparent;
+      font-family: "Segoe UI", "Meiryo", "Microsoft YaHei", "Microsoft JhengHei", system-ui, sans-serif; color: #fff;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .panel {
+      background: rgba(15, 17, 25, 0.86); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 16px; padding: 14px 18px; box-sizing: border-box;
+    }
+    .bar-wrap { width: 380px; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .label { font-weight: 800; font-size: 16px; }
+    .nums { font-weight: 700; font-size: 16px; color: #25f4ee; }
+    .track { width: 100%; height: 18px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden; }
+    .fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, #25f4ee, #fe2c55);
+      transition: width 350ms cubic-bezier(.22,1,.36,1);
+    }
+    .circle-wrap { width: 190px; text-align: center; }
+    .jar-wrap { width: 240px; text-align: center; }
+    canvas { display: block; margin: 0 auto; }
+    .hidden { display: none !important; }
+    body { line-height: 1.4; }
+    .title, .label, .sub { overflow-wrap: anywhere; }
+    .score, .nums, .rank { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+    .name, .label { min-width: 0; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+<body>
+  <div id="view-bar" class="panel bar-wrap hidden">
+    <div class="row"><span id="bar-label" class="label">Stream Goal</span><span id="bar-nums" class="nums">0 / 500</span></div>
+    <div class="track"><div id="bar-fill" class="fill"></div></div>
+  </div>
+
+  <div id="view-circle" class="panel circle-wrap hidden">
+    <svg width="140" height="140" viewBox="0 0 140 140">
+      <circle cx="70" cy="70" r="56" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="12" />
+      <circle id="ring" cx="70" cy="70" r="56" fill="none" stroke="#25f4ee" stroke-width="12"
+              stroke-linecap="round" stroke-dasharray="351.86" stroke-dashoffset="351.86"
+              transform="rotate(-90 70 70)" style="transition: stroke-dashoffset 350ms ease;" />
+      <text id="ring-pct" x="70" y="75" text-anchor="middle" fill="#fff" font-size="24" font-weight="800">0%</text>
+    </svg>
+    <div id="circle-label" class="label">Stream Goal</div>
+    <div id="circle-nums" class="nums">0 / 500</div>
+  </div>
+
+  <div id="view-jar" class="panel jar-wrap hidden">
+    <div id="jar-label" class="label" style="margin-bottom:4px;">Stream Goal</div>
+    <canvas id="jar-canvas" width="200" height="220"></canvas>
+    <div id="jar-nums" class="nums" style="margin-top:4px;">0 / 500</div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(location.search);
+    const forcedStyle = params.get("style");
+    let state = { label: "Stream Goal", current: 0, target: 500, style: forcedStyle || "jar" };
+
+    // Lightweight 2D Physics Gift Jar
+    const canvas = document.getElementById("jar-canvas");
+    const ctx = canvas.getContext("2d");
+    const balls = [];
+    const PALETTE = ["#25f4ee", "#fe2c55", "#facc15", "#a855f7", "#4ade80"];
+
+    function spawnBalls(count) {
+      const cap = Math.min(count, 8);
+      for (let i = 0; i < cap; i++) {
+        if (balls.length > 48) balls.shift();
+        balls.push({
+          x: 60 + Math.random() * 80,
+          y: 26,
+          vx: (Math.random() - 0.5) * 2.4,
+          vy: 0.5,
+          r: 8 + Math.random() * 5,
+          color: PALETTE[Math.floor(Math.random() * PALETTE.length)]
+        });
+      }
+    }
+
+    function stepJar() {
+      if (!document.getElementById("view-jar").classList.contains("hidden")) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        // Jar outline
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(24, 34, 152, 174, [12, 12, 26, 26]);
+        ctx.stroke();
+        ctx.strokeRect(52, 18, 96, 16);
+
+        // Liquid fill level
+        const pct = Math.min(1, state.current / Math.max(1, state.target));
+        const fillH = 166 * pct;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(26, 36, 148, 170, [10, 10, 24, 24]);
+        ctx.clip();
+        ctx.fillStyle = "rgba(37, 244, 238, 0.16)";
+        ctx.fillRect(26, 206 - fillH, 148, fillH);
+
+        for (let i = 0; i < balls.length; i++) {
+          const b = balls[i];
+          b.vy += 0.35;
+          b.x += b.vx;
+          b.y += b.vy;
+          if (b.x - b.r < 28) { b.x = 28 + b.r; b.vx *= -0.5; }
+          if (b.x + b.r > 172) { b.x = 172 - b.r; b.vx *= -0.5; }
+          if (b.y + b.r > 204) { b.y = 204 - b.r; b.vy *= -0.35; b.vx *= 0.92; }
+          for (let j = i + 1; j < balls.length; j++) {
+            const o = balls[j];
+            const dx = o.x - b.x, dy = o.y - b.y;
+            const dist = Math.hypot(dx, dy) || 0.01;
+            const minD = b.r + o.r;
+            if (dist < minD) {
+              const overlap = (minD - dist) * 0.5;
+              const nx = dx / dist, ny = dy / dist;
+              b.x -= nx * overlap; b.y -= ny * overlap;
+              o.x += nx * overlap; o.y += ny * overlap;
+            }
+          }
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fillStyle = b.color;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      requestAnimationFrame(stepJar);
+    }
+    requestAnimationFrame(stepJar);
+
+    function render() {
+      const style = forcedStyle || state.style || "bar";
+      document.getElementById("view-bar").classList.toggle("hidden", style !== "bar");
+      document.getElementById("view-circle").classList.toggle("hidden", style !== "circle");
+      document.getElementById("view-jar").classList.toggle("hidden", style !== "jar");
+
+      const pct = Math.min(100, Math.round((state.current / Math.max(1, state.target)) * 100));
+      const nums = `${state.current} / ${state.target}`;
+
+      document.getElementById("bar-label").textContent = state.label;
+      document.getElementById("bar-nums").textContent = `${nums} (${pct}%)`;
+      document.getElementById("bar-fill").style.width = `${pct}%`;
+
+      document.getElementById("circle-label").textContent = state.label;
+      document.getElementById("circle-nums").textContent = nums;
+      document.getElementById("ring-pct").textContent = `${pct}%`;
+      document.getElementById("ring").style.strokeDashoffset = (351.86 * (1 - pct / 100)).toFixed(2);
+
+      document.getElementById("jar-label").textContent = state.label;
+      document.getElementById("jar-nums").textContent = `${nums} (${pct}%)`;
+    }
+
+    fetch("/api/state").then(r => r.json()).then(d => {
+      if (d.goal) { state = d.goal; render(); }
+    }).catch(() => render());
+
+    function connect() {
+      const ws = new WebSocket(`ws://${location.host}/ws/events`);
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "goal_update") {
+          const grew = msg.data.current > state.current;
+          state = msg.data;
+          if (grew) spawnBalls(3);
+          render();
+        } else if (msg.event === "goal_reached") {
+          spawnBalls(8);
+        }
+      };
+      ws.onclose = () => setTimeout(connect, 2000);
+    }
+    connect();
+  </script>
+</body>
+</html>

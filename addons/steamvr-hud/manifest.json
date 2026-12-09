@@ -1,0 +1,8 @@
+{
+  "id": "steamvr-hud",
+  "name": "Standalone SteamVR HUD (IVROverlay)",
+  "version": "0.1.0",
+  "kind": "process",
+  "permissions": ["events:read", "obs:control", "music:control", "tts:abort"],
+  "entry": "steamvr_hud.py"
+}

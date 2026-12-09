@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    body { width: 250px; font-family: system-ui, sans-serif; background: #14151c; color: #f0f0f5; margin: 12px; }
+    h1 { margin: 0 0 8px; font-size: 14px; }
+    .status { font-size: 14px; color: #a8b0c0; margin-bottom: 10px; word-break: break-word; }
+    button { width: 100%; padding: 7px; border: 0; border-radius: 6px; background: #be123c; color: #fff; font-weight: 600; cursor: pointer; }
+    button { min-height: 36px; font: inherit; }
+    button:focus-visible { outline: 2px solid #25f4ee; outline-offset: 3px; }
+    button:disabled { background: #242734; color: #ecf0f8; cursor: progress; }
+  </style>
+</head>
+<body>
+  <h1>TTL ADVANCE Bridge</h1>
+  <div id="status" class="status" role="status" aria-atomic="true">Loading...</div>
+  <button id="reconnect">Reconnect</button>
+  <script src="popup.js"></script>
+</body>
+</html>

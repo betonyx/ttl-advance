@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>TTL ADVANCE — Unified OBS Overlay</title>
+  <link rel="stylesheet" href="/overlays/animations.css" />
+  <style>
+    html, body {
+      margin: 0; padding: 0; width: 1080px; height: 1920px;
+      overflow: hidden; background: transparent;
+      font-family: "Segoe UI", "Meiryo", "Microsoft YaHei", "Microsoft JhengHei", system-ui, sans-serif; color: #fff;
+    }
+    #stage { position: relative; width: 1080px; height: 1920px; overflow: hidden; }
+    .widget { position: absolute; box-sizing: border-box; overflow: hidden; }
+    .alert-card {
+      position: relative; width: 100%; height: 100%; display: flex;
+      align-items: center; justify-content: center; gap: 18px;
+      padding: 16px 22px; box-sizing: border-box; opacity: 0;
+    }
+    .alert-card.layout-column { flex-direction: column; text-align: center; }
+    .alert-card.layout-overlap { flex-direction: column; text-align: center; }
+    .alert-card.layout-overlap img {
+      position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; z-index: 0;
+    }
+    .alert-card.layout-overlap .alert-text { position: relative; z-index: 1; }
+    .alert-card:not(.layout-overlap) img { max-height: 78%; max-width: 38%; border-radius: 12px; object-fit: contain; }
+    .label-wrap { width: 100%; height: 100%; display: flex; align-items: center; padding: 8px 14px; box-sizing: border-box; }
+    .goal-wrap { width: 100%; height: 100%; padding: 14px 20px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; }
+    .goal-hdr { display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 8px; }
+    .goal-track { width: 100%; height: 24px; border-radius: 999px; background: rgba(255,255,255,0.14); overflow: hidden; }
+    .goal-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 320ms cubic-bezier(.22,1,.36,1); }
+    .top3-wrap { width: 100%; height: 100%; padding: 14px 18px; box-sizing: border-box; }
+    .top3-row { display: flex; justify-content: space-between; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.07); margin-top: 6px; font-weight: 700; }
+    .music-wrap {
+      width: 100%; height: 100%; padding: 14px 16px; box-sizing: border-box;
+      display: flex; flex-direction: column; justify-content: center; gap: 10px;
+    }
+    .music-card {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 12px 16px; border-radius: 14px; box-sizing: border-box;
+      background: rgba(255,255,255,0.055);
+    }
+    .music-card.now {
+      border: 1.5px solid var(--m-accent, #25f4ee);
+      background: color-mix(in srgb, var(--m-accent, #25f4ee) 14%, rgba(12, 16, 24, 0.72));
+    }
+    .music-left { display: flex; align-items: center; gap: 14px; min-width: 0; flex: 1; }
+    .music-dot {
+      width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+      background: var(--m-accent, #25f4ee);
+      box-shadow: 0 0 10px var(--m-accent, #25f4ee);
+    }
+    .music-idx { font-weight: 800; font-size: 0.92em; flex-shrink: 0; min-width: 2.1em; }
+    .music-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+    .music-title { font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.15; }
+    .music-sub { font-size: 0.76em; font-weight: 600; opacity: 0.78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .music-badge {
+      flex-shrink: 0; font-size: 0.68em; font-weight: 800; letter-spacing: 0.06em;
+      padding: 4px 11px; border-radius: 999px;
+      color: var(--m-accent, #25f4ee);
+      background: color-mix(in srgb, var(--m-accent, #25f4ee) 18%, rgba(12, 16, 24, 0.75));
+      border: 1px solid color-mix(in srgb, var(--m-accent, #25f4ee) 38%, transparent);
+    }
+    .buddies-stage { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    .buddy {
+      position: absolute; bottom: 8px; left: 0; display: flex; flex-direction: column; align-items: center;
+      will-change: transform; transition: opacity 400ms ease;
+    }
+    .buddy-name { font-size: 13px; font-weight: 800; background: rgba(0,0,0,0.65); padding: 2px 7px; border-radius: 99px; margin-bottom: 3px; white-space: nowrap; }
+    .buddy-sprite { width: 58px; height: 58px; object-fit: contain; }
+    .buddy-jump { animation: bounceIn 0.65s ease; }
+    .buddy-dance { animation: highlightPulse 0.4s ease-in-out 5; }
+  </style>
+  <style id="custom-css-slot"></style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const requestedPreset = params.get("preset");
+    const stage = document.getElementById("stage");
+    const customCssSlot = document.getElementById("custom-css-slot");
+
+    let doc = null, preset = null;
+    let goalState = { label: "Stream Goal", current: 0, target: 500, style: "bar" };
+    let statsState = { coins: 0, viewers: 0, likes: 0, follows: 0 };
+    let lbState = { mode: "combined", entries: [] };
+    let labelsState = { latest_follower: "-", total_followers: 0, latest_gifter: "-", latest_gift_coins: 0, latest_sub: "-", top_gifter: "-", top_gifter_coins: 0 };
+    let musicState = { connected: false, playing: false, now_playing: null, queue: [] };
+    let songRequestsOpen = false;
+    const viewerCoins = new Map();
+    const buddies = new Map();
+    const alertQueue = [];
+    let alertBusy = false, activeAudio = null;
+    const ttsQueue = [];
+    let ttsBusy = false, ttsAudio = null;
+    const jarBalls = [];
+
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const bgRgba = (pct) => `rgba(14, 16, 24, ${Math.max(0, Math.min(100, pct ?? 85)) / 100})`;
+
+    function applyTypo(el, t) {
+      if (!t) return;
+      if (t.font) el.style.fontFamily = t.font + ', "Meiryo", "Microsoft YaHei", "Microsoft JhengHei", sans-serif';
+      if (t.color) el.style.color = t.color;
+      if (t.weight) el.style.fontWeight = t.weight;
+      if (t.size) el.style.fontSize = `${t.size}px`;
+      if (t.line_height) el.style.lineHeight = String(t.line_height);
+      if (t.letter_spacing) el.style.letterSpacing = `${t.letter_spacing}px`;
+      if (t.word_spacing) el.style.wordSpacing = `${t.word_spacing}px`;
+      if (t.align) el.style.textAlign = t.align;
+      if (t.italic) el.style.fontStyle = "italic";
+      if (t.underline) el.style.textDecoration = "underline";
+      if (t.casing && t.casing !== "none") el.style.textTransform = t.casing;
+      if (t.stroke_px > 0) el.style.webkitTextStroke = `${t.stroke_px}px ${t.stroke_color || "#000000"}`;
+      if (t.shadow) el.style.textShadow = t.shadow_css || "rgba(0,0,0,0.85) 2px 2px 6px";
+      if (t.margin_t || t.margin_r || t.margin_b || t.margin_l) {
+        el.style.margin = `${t.margin_t || 0}px ${t.margin_r || 0}px ${t.margin_b || 0}px ${t.margin_l || 0}px`;
+      }
+    }
+
+    function applyBaseStyle(el, p) {
+      el.style.left = `${p.x}px`;
+      el.style.top = `${p.y}px`;
+      el.style.width = `${p.w}px`;
+      el.style.height = `${p.h}px`;
+      el.style.borderRadius = `${p.radius ?? 16}px`;
+      el.style.transform = p.rotation ? `rotate(${p.rotation}deg)` : "";
+      el.style.background = p.has_bg ? bgRgba(p.opacity ?? 85) : "transparent";
+      el.style.border = p.border ? `2px solid ${p.accent || "#25f4ee"}` : "none";
+      applyTypo(el, p.typo || { font: p.font, size: p.font_size, align: p.align });
+    }
+
+    function renderTemplateHtml(tpl, vars, hlColor, hlEffect) {
+      const cls = hlEffect === "pulse" ? "hl-var hl-pulse" : "hl-var";
+      const wrap = (val) => `<span class="${cls}" style="color:${hlColor || "#25f4ee"};">${esc(val)}</span>`;
+      return esc(tpl || "{name}")
+        .replace(/\{name\}/g, wrap(vars.name || ""))
+        .replace(/\{gift\}/g, wrap(vars.gift || ""))
+        .replace(/\{count\}/g, wrap(vars.count ?? 1))
+        .replace(/\{amount\}/g, wrap(vars.amount ?? vars.coins ?? 1))
+        .replace(/\{coins\}/g, wrap(vars.coins ?? 0))
+        .replace(/\{label\}/g, wrap(vars.label || ""))
+        .replace(/\{target\}/g, wrap(vars.target ?? 0));
+    }
+
+    function buildStage() {
+      if (!preset) return;
+      stage.innerHTML = "";
+      let cssBundle = "";
+      for (const p of preset.panels || []) {
+        if (!p.enabled) continue;
+        if (p.custom_css) cssBundle += `\n/* ${p.id} */\n${p.custom_css}\n`;
+        const el = document.createElement("div");
+        el.id = `panel-${p.id}`;
+        el.className = `widget widget-${p.type}`;
+        applyBaseStyle(el, p);
+
+        if (p.type === "alertbox") {
+          el.style.background = "transparent";
+          el.style.border = "none";
+          el.innerHTML = `<div class="alert-card" id="alert-card-${p.id}"></div>`;
+        } else if (p.type === "label") {
+          renderLabelInto(el, p);
+        } else if (p.type === "goal") {
+          renderGoalInto(el, p);
+        } else if (p.type === "top3") {
+          renderTop3Into(el, p);
+        } else if (p.type === "music") {
+          renderMusicInto(el, p);
+        } else if (p.type === "sr_banner") {
+          renderSrBannerInto(el, p);
+        } else if (p.type === "buddies") {
+          el.innerHTML = `<div class="buddies-stage" id="buddies-${p.id}"></div>`;
+        } else if (p.type === "custom") {
+          el.innerHTML = p.custom_html || "";
+        }
+        stage.appendChild(el);
+      }
+      customCssSlot.textContent = cssBundle;
+    }
+
+    function renderLabelInto(el, p) {
+      const k = p.label_kind || "latest_follower";
+      const vars = {
+        name: k === "latest_gifter" ? labelsState.latest_gifter : k === "top_gifter" ? labelsState.top_gifter : k === "latest_sub" ? labelsState.latest_sub : labelsState.latest_follower,
+        count: k === "total_followers" ? labelsState.total_followers : labelsState.latest_gift_coins,
+        coins: k === "top_gifter" ? labelsState.top_gifter_coins : labelsState.latest_gift_coins,
+      };
+      const hl = p.typo?.highlight_color || p.accent || "#25f4ee";
+      const html = renderTemplateHtml(p.label_template || "Latest: {name}", vars, hl, p.typo?.highlight_effect);
+      el.innerHTML = `<div class="label-wrap" style="justify-content:${p.align === "center" ? "center" : p.align === "right" ? "flex-end" : "flex-start"};"><div>${html}</div></div>`;
+    }
+
+    function renderGoalInto(el, p) {
+      const style = p.goal_style || goalState.style || "bar";
+      const kind = p.goal_kind || goalState.kind || "coins";
+      const cur = kind === "likes" ? statsState.likes : kind === "followers" ? statsState.follows : statsState.coins;
+      const tgt = Math.max(1, Number(p.goal_target || goalState.target || 500));
+      const pct = Math.min(100, Math.round((cur / tgt) * 100));
+      const label = p.name || goalState.label;
+      if (style === "circle") {
+        const dash = 351.86, off = (dash * (1 - pct / 100)).toFixed(1);
+        el.innerHTML = `<div class="goal-wrap" style="align-items:center;"><svg width="130" height="130" viewBox="0 0 140 140"><circle cx="70" cy="70" r="56" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="12"/><circle cx="70" cy="70" r="56" fill="none" stroke="${p.accent || "#25f4ee"}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${dash}" stroke-dashoffset="${off}" transform="rotate(-90 70 70)"/><text x="70" y="76" text-anchor="middle" fill="#fff" font-size="24" font-weight="800">${pct}%</text></svg><div style="font-weight:800;">${esc(label)} (${cur}/${tgt})</div></div>`;
+      } else if (style === "jar") {
+        el.innerHTML = `<div class="goal-wrap" style="align-items:center;"><div style="font-weight:800;margin-bottom:4px;">${esc(label)}</div><canvas id="jar-${p.id}" width="200" height="210"></canvas><div style="font-weight:700;color:${p.accent || "#25f4ee"};">${cur} / ${tgt} (${pct}%)</div></div>`;
+      } else {
+        el.innerHTML = `<div class="goal-wrap"><div class="goal-hdr"><span>${esc(label)}</span><span style="color:${p.accent || "#25f4ee"};">${cur} / ${tgt}</span></div><div class="goal-track"><div class="goal-fill" style="width:${pct}%;background:${p.accent || "#25f4ee"};"></div></div></div>`;
+      }
+    }
+
+    function renderTop3Into(el, p) {
+      const mode = p.lb_mode || lbState.mode || "mixed";
+      const limit = Math.max(1, Math.min(10, Number(p.lb_limit || 3)));
+      const unit = mode === "gifts" ? "coins" : mode === "watch_time" ? "min" : mode === "likes" ? "likes" : "pts";
+      const rows = (lbState.entries || []).slice(0, limit).map((e, i) => {
+        const col = i === 0 ? "#facc15" : i === 1 ? "#cbd5e1" : i === 2 ? "#fb923c" : "#94a3b8";
+        return `<div class="top3-row"><span><b style="color:${col};">#${i + 1}</b> @${esc(e.username)}</span><span style="color:${p.accent || "#25f4ee"};">${e.score} ${unit}</span></div>`;
+      }).join("") || `<div style="opacity:.6;margin-top:12px;">Waiting for activity...</div>`;
+      el.innerHTML = `<div class="top3-wrap"><div style="font-weight:800;">${esc(p.name || "Leaderboard")}</div>${rows}</div>`;
+    }
+
+    function renderSrBannerInto(el, p) {
+      const txt = songRequestsOpen
+        ? (p.open_text || "Ask for a song with !sr")
+        : (p.closed_text || "Song requests closed");
+      el.innerHTML = `<div class="label-wrap" style="justify-content:center;font-weight:800;color:${songRequestsOpen ? (p.accent || "#25f4ee") : "#94a3b8"};">${esc(txt)}</div>`;
+    }
+
+    function renderMusicInto(el, p) {
+      const np = musicState.now_playing;
+      const accent = p.accent || "#25f4ee";
+      const titleCol = p.title_color || "#ffffff";
+      const subCol = p.sub_color || "#cbd5e1";
+      const cardBg = p.card_bg || "rgba(255,255,255,0.055)";
+      const cardRad = Number(p.card_radius ?? 14);
+      const maxNext = Math.max(1, Math.min(5, Number(p.max_next ?? 2)));
+      const showBadges = p.show_badges !== false;
+      const showReq = p.show_requester !== false;
+      const showNum = p.show_numbers !== false;
+      const nowLabel = p.now_label || "NOW";
+      const nextLabel = p.next_label || "NEXT";
+      const anim = p.song_anim && p.song_anim !== "none" ? `animation:${p.song_anim} 0.35s cubic-bezier(.22,1,.36,1);` : "";
+      if (p.glass_blur !== false) {
+        el.style.backdropFilter = "blur(12px)";
+        el.style.webkitBackdropFilter = "blur(12px)";
+      } else {
+        el.style.backdropFilter = "none";
+        el.style.webkitBackdropFilter = "none";
+      }
+
+      const nowSub = np
+        ? (showReq && np.requester && np.requester !== "Spotify" ? `${esc(np.artist)} • ${esc(np.requester)}` : esc(np.artist))
+        : "";
+      const nowHtml = np
+        ? `<div class="music-card now" style="--m-accent:${accent};border-radius:${cardRad}px;${anim}">
+             <div class="music-left">
+               <span class="music-dot"></span>
+               <div class="music-meta">
+                 <div class="music-title" style="color:${accent};">${esc(np.title)}</div>
+                 <div class="music-sub" style="color:${subCol};">${nowSub}</div>
+               </div>
+             </div>
+             ${showBadges ? `<span class="music-badge">${esc(nowLabel)}</span>` : ""}
+           </div>`
+        : `<div class="music-card" style="background:${cardBg};border-radius:${cardRad}px;opacity:.72;justify-content:center;">${esc(p.empty_text || "No song playing — type !sr <song>")}</div>`;
+
+      const nextHtml = (musicState.queue || []).slice(0, maxNext).map((s, i) => {
+        const isNext = i === 0;
+        const sub = showReq && s.requester ? `${esc(s.artist)} • ${esc(s.requester)}` : esc(s.artist);
+        return `<div class="music-card" style="--m-accent:${accent};background:${cardBg};border-radius:${cardRad}px;${anim}">
+          <div class="music-left">
+            ${showNum ? `<span class="music-idx" style="color:${isNext ? accent : subCol};">#${i + 1}</span>` : ""}
+            <div class="music-meta">
+              <div class="music-title" style="color:${titleCol};">${esc(s.title)}</div>
+              <div class="music-sub" style="color:${subCol};">${sub}</div>
+            </div>
+          </div>
+          ${showBadges && isNext ? `<span class="music-badge">${esc(nextLabel)}</span>` : ""}
+        </div>`;
+      }).join("");
+
+      el.innerHTML = `<div class="music-wrap" style="--m-accent:${accent};">${nowHtml}${nextHtml}</div>`;
+    }
+
+    function pickBuddyTier(p, coins) {
+      const tiers = (p.tiers || []).slice().sort((a, b) => Number(b.min_coins || 0) - Number(a.min_coins || 0));
+      return tiers.find((t) => coins >= Number(t.min_coins || 0)) || null;
+    }
+
+    function touchBuddy(username, action) {
+      if (!preset || !username) return;
+      const p = (preset.panels || []).find((x) => x.enabled && x.type === "buddies");
+      if (!p) return;
+      const host = document.getElementById(`buddies-${p.id}`);
+      if (!host) return;
+      const coins = viewerCoins.get(username) || 0;
+      const tier = pickBuddyTier(p, coins);
+      const gifFile = tier?.gif || p.idle_gif || "";
+      const nameColor = tier?.color || "#ffffff";
+      const nameFont = tier?.font || p.font || "Segoe UI";
+      const gw = Number(p.gif_w || 64), gh = Number(p.gif_h || 64);
+
+      let b = buddies.get(username);
+      if (!b) {
+        if (buddies.size >= Number(p.max_buddies || 20)) {
+          const oldestKey = buddies.keys().next().value;
+          buddies.get(oldestKey)?.el?.remove();
+          buddies.delete(oldestKey);
+        }
+        const el = document.createElement("div");
+        el.className = "buddy";
+        host.appendChild(el);
+        b = { el, x: Math.random() * Math.max(60, p.w - 90), vx: (Math.random() > 0.5 ? 1 : -1) * (0.4 + Math.random() * 0.5), lastSeen: Date.now(), maxW: Math.max(80, p.w - 80), stayMs: Number(p.stay_s || 600) * 1000 };
+        buddies.set(username, b);
+      }
+      const sprite = gifFile
+        ? `<img class="buddy-sprite" style="width:${gw}px;height:${gh}px;" src="/assets/${encodeURIComponent(gifFile)}" alt="" />`
+        : `<div class="buddy-sprite" style="width:${gw}px;height:${gh}px;border-radius:50%;background:${tier?.color || p.accent || "#25f4ee"};display:flex;align-items:center;justify-content:center;color:#0b0d14;font-weight:900;">${esc(username.slice(0, 2).toUpperCase())}</div>`;
+      b.el.innerHTML = `<div class="buddy-name" style="color:${nameColor};font-family:${nameFont};">@${esc(username)}</div>${sprite}`;
+      b.lastSeen = Date.now();
+      if (action === "jump" || action === "dance") {
+        b.el.classList.remove("buddy-jump", "buddy-dance");
+        void b.el.offsetWidth;
+        b.el.classList.add(action === "jump" ? "buddy-jump" : "buddy-dance");
+      }
+    }
+
+    const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+    const reducedMotion = () => motionQuery.matches || !!doc?.reduce_motion;
+    function stepBuddies() {
+      const now = Date.now();
+      for (const [k, b] of buddies.entries()) {
+        if (now - b.lastSeen > 600000) { b.el.remove(); buddies.delete(k); continue; }
+        if (reducedMotion()) continue;
+        b.x += b.vx;
+        if (b.x < 8) { b.x = 8; b.vx = Math.abs(b.vx); }
+        if (b.x > b.maxW) { b.x = b.maxW; b.vx = -Math.abs(b.vx); }
+        b.el.style.transform = `translate3d(${b.x.toFixed(1)}px, 0, 0)`;
+      }
+      requestAnimationFrame(stepBuddies);
+    }
+    requestAnimationFrame(stepBuddies);
+
+    // --- OBS-Audio TTS Queue with Instant <10ms Hard-Kill Panic Mute ---
+    function enqueueTts(item) {
+      ttsQueue.push(item);
+      if (!ttsBusy) nextTts();
+    }
+    let speechGeneration = 0;
+    function abortTtsImmediately() {
+      speechGeneration++;
+      ttsQueue.length = 0;
+      ttsBusy = false;
+      if (ttsAudio) { ttsAudio.pause(); ttsAudio.src = ""; ttsAudio = null; }
+      if (window.speechSynthesis) window.speechSynthesis.cancel();
+    }
+    function nextTts() {
+      if (ttsQueue.length === 0) { ttsBusy = false; return; }
+      ttsBusy = true;
+      const item = ttsQueue.shift();
+      const generation = ++speechGeneration;
+      function finishSpeech() {
+        if (generation !== speechGeneration) return;
+        speechGeneration++;
+        ttsAudio = null;
+        nextTts();
+      }
+      const vol = Math.max(0, Math.min(1, (item.volume ?? 85) / 100));
+      if (item.audio_url) {
+        ttsAudio = new Audio(item.audio_url);
+        ttsAudio.volume = vol;
+        ttsAudio.onended = finishSpeech;
+        ttsAudio.onerror = finishSpeech;
+        ttsAudio.play().catch(finishSpeech);
+      } else if (window.speechSynthesis) {
+        const u = new SpeechSynthesisUtterance(item.text || "");
+        u.rate = Number(item.rate || 1.05);
+        u.volume = vol;
+        if (item.voice) {
+          const v = window.speechSynthesis.getVoices().find((x) => x.name.toLowerCase().includes(item.voice.toLowerCase()));
+          if (v) u.voice = v;
+        }
+        u.onend = finishSpeech;
+        u.onerror = finishSpeech;
+        window.speechSynthesis.speak(u);
+      } else {
+        nextTts();
+      }
+    }
+
+    function refreshDynamicPanels() {
+      if (!preset) return;
+      for (const p of preset.panels || []) {
+        if (!p.enabled) continue;
+        const el = document.getElementById(`panel-${p.id}`);
+        if (!el) continue;
+        if (p.type === "label") renderLabelInto(el, p);
+        if (p.type === "goal") renderGoalInto(el, p);
+        if (p.type === "top3") renderTop3Into(el, p);
+        if (p.type === "music") renderMusicInto(el, p);
+        if (p.type === "sr_banner") renderSrBannerInto(el, p);
+      }
+    }
+
+    function pickVariation(evCfg, amount) {
+      const vars = (evCfg.variations || []).filter((v) => v.enabled !== false);
+      if (vars.length === 0) return evCfg;
+      const matches = vars.filter((v) => {
+        const req = Number(v.amount || 0);
+        const cond = v.condition === "exact" ? amount === req : amount >= req;
+        const chance = Number(v.chance ?? 100);
+        return cond && (chance >= 100 || Math.random() * 100 <= chance);
+      });
+      if (matches.length === 0) return evCfg;
+      const chosen = evCfg.random_variation
+        ? matches[Math.floor(Math.random() * matches.length)]
+        : matches.sort((a, b) => Number(b.amount || 0) - Number(a.amount || 0))[0];
+      return { ...evCfg, ...chosen };
+    }
+
+    function playChime(vol) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(560, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.16);
+        gain.gain.setValueAtTime(0.15 * vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.42);
+      } catch {}
+    }
+
+    function triggerAlert(kind, vars) {
+      if (!preset) return;
+      const box = (preset.panels || []).find((p) => p.enabled && p.type === "alertbox");
+      if (!box) return;
+      const baseCfg = box.events?.[kind];
+      if (!baseCfg || !baseCfg.enabled) return;
+      const evCfg = pickVariation(baseCfg, Number(vars.coins ?? vars.count ?? 1));
+      alertQueue.push({ box, evCfg, vars });
+      if (!alertBusy) nextAlert();
+    }
+
+    function nextAlert() {
+      if (alertQueue.length === 0) { alertBusy = false; return; }
+      alertBusy = true;
+      const { box, evCfg, vars } = alertQueue.shift();
+      const card = document.getElementById(`alert-card-${box.id}`);
+      if (!card) { alertBusy = false; return; }
+
+      const v = { ...vars };
+      if (evCfg.max_name_len > 0 && v.name && v.name.length > evCfg.max_name_len) {
+        v.name = v.name.slice(0, evCfg.max_name_len) + "…";
+      }
+
+      const layout = evCfg.layout || "row";
+      card.style.visibility = "visible";
+      card.className = `alert-card layout-${layout}`;
+      card.style.background = box.has_bg ? bgRgba(box.opacity ?? 88) : "transparent";
+      card.style.borderRadius = `${box.radius ?? 24}px`;
+      card.style.border = box.border ? `3px solid ${evCfg.accent || box.accent || "#25f4ee"}` : "none";
+
+      const imgHtml = evCfg.media ? `<img src="/assets/${encodeURIComponent(evCfg.media)}" alt="" />` : "";
+      const hlColor = evCfg.highlight_color || evCfg.accent || box.accent || "#25f4ee";
+      const msgHtml = renderTemplateHtml(evCfg.message || "{name}", v, hlColor, evCfg.highlight_effect || "pulse");
+      card.innerHTML = `${imgHtml}<div class="alert-text" id="atxt-${box.id}">${msgHtml}</div>`;
+
+      const txtEl = document.getElementById(`atxt-${box.id}`);
+      applyTypo(txtEl, {
+        font: evCfg.font || box.font, color: evCfg.text_color || "#ffffff",
+        weight: evCfg.weight || "800", size: evCfg.size || box.font_size || 34,
+        stroke_px: evCfg.stroke_px || 0, stroke_color: evCfg.stroke_color || "#000000",
+        shadow: evCfg.shadow !== false, shadow_css: evCfg.shadow_css,
+        align: evCfg.align || "center", casing: evCfg.casing || "none",
+      });
+
+      const enterS = Number(evCfg.anim_s || 0.45);
+      const exitS = Number(evCfg.exit_s || enterS);
+      card.style.opacity = "1";
+      card.style.animation = `${evCfg.enter || "fadeInUp"} ${enterS}s cubic-bezier(.22,1,.36,1) forwards`;
+
+      const showAfter = Number(evCfg.show_text_after || 0) * 1000;
+      if (showAfter > 0) {
+        txtEl.style.opacity = "0";
+        setTimeout(() => {
+          txtEl.style.opacity = "1";
+          if (evCfg.text_enter && evCfg.text_enter !== "none") {
+            txtEl.style.animation = `${evCfg.text_enter} ${Number(evCfg.text_anim_s || 0.6)}s ease forwards`;
+          }
+        }, showAfter);
+      }
+
+      const finalVol = Math.max(0, Math.min(1, ((doc?.master_alert_volume ?? 100) / 100) * ((evCfg.volume ?? 85) / 100)));
+      if (evCfg.audio) {
+        try {
+          if (activeAudio) { activeAudio.pause(); activeAudio.src = ""; }
+          activeAudio = new Audio(`/assets/${encodeURIComponent(evCfg.audio)}`);
+          activeAudio.volume = finalVol;
+          activeAudio.play().catch(() => {});
+        } catch {}
+      } else if (finalVol > 0) {
+        playChime(finalVol);
+      }
+
+      const holdMs = Math.max(1000, Number(evCfg.duration || 4) * 1000);
+      setTimeout(() => {
+        card.style.animation = `${evCfg.exit || "fadeOutDown"} ${exitS}s ease forwards`;
+        setTimeout(() => { card.innerHTML = ""; card.style.visibility = "hidden"; nextAlert(); }, exitS * 1000 + 80);
+      }, holdMs);
+    }
+
+    function stepJarLoop() {
+      if (preset) {
+        for (const p of preset.panels || []) {
+          if (!p.enabled || p.type !== "goal" || (p.goal_style || goalState.style) !== "jar") continue;
+          const c = document.getElementById(`jar-${p.id}`);
+          if (!c) continue;
+          const ctx = c.getContext("2d");
+          ctx.clearRect(0, 0, c.width, c.height);
+          ctx.strokeStyle = "rgba(255,255,255,0.45)"; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.roundRect(24, 30, 152, 168, [12, 12, 26, 26]); ctx.stroke();
+          ctx.strokeRect(52, 14, 96, 16);
+          const pct = Math.min(1, goalState.current / Math.max(1, goalState.target));
+          ctx.save(); ctx.beginPath(); ctx.roundRect(26, 32, 148, 164, [10, 10, 24, 24]); ctx.clip();
+          ctx.fillStyle = "rgba(37,244,238,0.18)"; ctx.fillRect(26, 196 - 160 * pct, 148, 160 * pct);
+          if (reducedMotion()) jarBalls.length = 0;
+          for (const b of jarBalls) {
+            b.vy += 0.35; b.x += b.vx; b.y += b.vy;
+            if (b.x - b.r < 28) { b.x = 28 + b.r; b.vx *= -0.5; }
+            if (b.x + b.r > 172) { b.x = 172 - b.r; b.vx *= -0.5; }
+            if (b.y + b.r > 194) { b.y = 194 - b.r; b.vy *= -0.35; b.vx *= 0.92; }
+            ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fillStyle = b.color; ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+      requestAnimationFrame(stepJarLoop);
+    }
+    requestAnimationFrame(stepJarLoop);
+
+    function spawnBalls(n) {
+      const colors = ["#25f4ee", "#fe2c55", "#facc15", "#a855f7", "#4ade80"];
+      for (let i = 0; i < Math.min(n, 8); i++) {
+        if (jarBalls.length > 48) jarBalls.shift();
+        jarBalls.push({ x: 60 + Math.random() * 80, y: 24, vx: (Math.random() - 0.5) * 2.2, vy: 0.4, r: 8 + Math.random() * 4, color: colors[i % colors.length] });
+      }
+    }
+
+    let loadSequence = 0;
+    async function loadPresets() {
+      const sequence = ++loadSequence;
+      const res = await fetch("/api/presets");
+      if (!res.ok) return;
+      const next = await res.json();
+      if (sequence !== loadSequence) return;
+      doc = next;
+      document.documentElement.classList.toggle("reduce-motion", !!doc.reduce_motion);
+      const name = requestedPreset || doc.active_preset || Object.keys(doc.presets || {})[0];
+      preset = doc.presets?.[name] || Object.values(doc.presets || {})[0];
+      buildStage();
+      if (doc.revision && name === doc.active_preset && doc.presets[name]) {
+        fetch("/api/overlay-applied", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({revision: doc.revision, name})
+        }).catch(() => {});
+      }
+    }
+
+    async function loadState() {
+      try {
+        const st = await (await fetch("/api/state")).json();
+        if (st.language) document.documentElement.lang = st.language;
+        if (st.goal) goalState = st.goal;
+        if (st.stats) statsState = st.stats;
+        if (st.leaderboard) lbState = st.leaderboard;
+        if (st.labels) labelsState = st.labels;
+        if (st.music) musicState = st.music;
+        refreshDynamicPanels();
+      } catch {}
+    }
+
+    function connectWs() {
+      const ws = new WebSocket(`ws://${location.host}/ws/events`);
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "overlay_presets_updated") loadPresets();
+        else if (msg.event === "overlay_volume") {
+          const v = Math.max(0, Math.min(100, Number(msg.data?.volume ?? 100)));
+          if (doc) doc.master_alert_volume = v;
+          if (activeAudio) activeAudio.volume = v / 100;
+        } else if (msg.event === "tts_abort") {
+          abortTtsImmediately();
+        } else if (msg.event === "tts_speak") {
+          enqueueTts(msg.data);
+        } else if (msg.event === "music_update") {
+          musicState = msg.data; refreshDynamicPanels();
+        } else if (msg.event === "song_requests_status") {
+          songRequestsOpen = !!msg.data.open; refreshDynamicPanels();
+        } else if (msg.event === "buddy_action") {
+          touchBuddy(msg.data.username, msg.data.action);
+        } else if (msg.event === "chat") {
+          touchBuddy(msg.data.username, null);
+        } else if (msg.event === "follow") {
+          statsState.follows += 1;
+          labelsState.latest_follower = msg.data.username;
+          labelsState.total_followers += 1;
+          refreshDynamicPanels();
+          triggerAlert("follow", { name: `@${msg.data.username}` });
+        } else if (msg.event === "subscribe") {
+          labelsState.latest_sub = msg.data.username;
+          refreshDynamicPanels();
+          triggerAlert("sub", { name: `@${msg.data.username}` });
+        } else if (msg.event === "gift") {
+          const total = (msg.data.coins || 1) * (msg.data.repeat_count || 1);
+          statsState.coins += total;
+          viewerCoins.set(msg.data.username, (viewerCoins.get(msg.data.username) || 0) + total);
+          touchBuddy(msg.data.username, "jump");
+          labelsState.latest_gifter = msg.data.username;
+          labelsState.latest_gift_coins = total;
+          refreshDynamicPanels();
+          triggerAlert("gift", { name: `@${msg.data.username}`, gift: msg.data.gift_name, count: msg.data.repeat_count, coins: total, amount: total });
+          spawnBalls(4);
+        } else if (msg.event === "goal_reached") {
+          triggerAlert("goal", { label: msg.data.label, target: msg.data.target });
+          spawnBalls(8);
+        } else if (msg.event === "goal_update") {
+          goalState = msg.data; refreshDynamicPanels();
+        } else if (msg.event === "leaderboard_update") {
+          lbState = msg.data; refreshDynamicPanels();
+        }
+      };
+      ws.onclose = () => setTimeout(connectWs, 2000);
+    }
+
+    loadPresets().then(loadState);
+    connectWs();
+  </script>
+</body>
+</html>

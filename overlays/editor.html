@@ -1,0 +1,1322 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TTL ADVANCE — Overlay Studio</title>
+  <link rel="stylesheet" href="/overlays/animations.css" />
+  <style>
+    :root {
+      --bg: #14151c;
+      --surface: #1b1d26;
+      --surface-2: #222532;
+      --surface-3: #2a2e3e;
+      --border: #2e3244;
+      --text: #eef1f8;
+      --muted: #939cb3;
+      --accent: #fe2c55;
+      --cyan: #25f4ee;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      font-size: .875rem; -webkit-font-smoothing: antialiased;
+      display: grid; grid-template-rows: auto minmax(0, 1fr);
+    }
+    header {
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px; padding: 0 14px;
+    }
+    .brand { font-weight: 800; letter-spacing: 0.3px; display: flex; align-items: center; gap: 7px; }
+    .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    main {
+      display: grid;
+      grid-template-columns: 320px minmax(380px, 1fr) 360px;
+      min-height: 0; overflow: hidden;
+    }
+    .col-scroll {
+      background: var(--surface); min-height: 0; overflow-y: auto; padding: 10px;
+    }
+    .left-col { border-right: 1px solid var(--border); }
+    .right-col { border-left: 1px solid var(--border); }
+    .col-scroll::-webkit-scrollbar { width: 7px; }
+    .col-scroll::-webkit-scrollbar-thumb { background: #34394d; border-radius: 99px; }
+
+    details {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 10px; margin-bottom: 10px;
+    }
+    summary {
+      padding: 9px 11px; font-weight: 700; cursor: pointer; list-style: none;
+      display: flex; justify-content: space-between; align-items: center;
+      border-radius: 9px; user-select: none;
+    }
+    summary:hover { background: rgba(255,255,255,0.03); }
+    details[open] > summary { border-bottom: 1px solid var(--border); border-radius: 9px 9px 0 0; }
+    .sum-left { display: flex; align-items: center; gap: 7px; }
+    .sec-body { padding: 10px; }
+
+    .stage-area {
+      position: relative; background: #0e1017; min-height: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      overflow: hidden; padding-bottom: 54px;
+    }
+    .canvas-wrap {
+      position: relative; width: 100%; aspect-ratio: 9/16; flex: none;
+      background: #090a0f; border: 1px solid #353a50; border-radius: 10px;
+      overflow: hidden; user-select: none; contain: layout paint;
+    }
+    .canvas-wrap.grid-on {
+      background-image: radial-gradient(rgba(255,255,255,0.14) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .safe-top, .safe-bottom {
+      position: absolute; left: 0; right: 0; pointer-events: none; z-index: 2;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: rgba(254,44,85,0.72);
+      border: 1px dashed rgba(254,44,85,0.42); background: rgba(254,44,85,0.05);
+    }
+    .safe-top { top: 0; height: 8.79%; }
+    .safe-bottom { bottom: 0; height: 21.48%; }
+    .guide-v, .guide-h { position: absolute; pointer-events: none; z-index: 40; display: none; }
+    .guide-v { top: 0; bottom: 0; width: 1px; background: #ff2e88; }
+    .guide-h { left: 0; right: 0; height: 1px; background: var(--cyan); }
+
+    .box {
+      position: absolute; left: 0; top: 0; z-index: 10;
+      border: 1.5px dashed rgba(250, 204, 21, 0.7); background: rgba(22, 26, 38, 0.74);
+      border-radius: 6px; cursor: move; padding: 4px 6px; font-size: 10px; font-weight: 700;
+      will-change: transform; touch-action: none;
+    }
+    .box.selected { border: 2px solid var(--accent); z-index: 25; }
+    .box.locked { cursor: not-allowed; opacity: 0.78; }
+
+    /* 8-direction resize handles (sides + corners) */
+    .rh { position: absolute; z-index: 30; }
+    .rh-n  { top: -4px; left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+    .rh-s  { bottom: -4px; left: 8px; right: 8px; height: 8px; cursor: ns-resize; }
+    .rh-w  { left: -4px; top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+    .rh-e  { right: -4px; top: 8px; bottom: 8px; width: 8px; cursor: ew-resize; }
+    .rh-nw { top: -4px; left: -4px; width: 10px; height: 10px; cursor: nwse-resize; }
+    .rh-ne { top: -4px; right: -4px; width: 10px; height: 10px; cursor: nesw-resize; }
+    .rh-sw { bottom: -4px; left: -4px; width: 10px; height: 10px; cursor: nesw-resize; }
+    .rh-se { bottom: -4px; right: -4px; width: 10px; height: 10px; cursor: nwse-resize; background: var(--accent); border-radius: 2px; }
+
+    #preview-layer { position: absolute; inset: 0; pointer-events: none; z-index: 35; overflow: hidden; }
+
+    .floating-bar {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(27, 29, 38, 0.94); border: 1px solid #383e54; border-radius: 999px;
+      padding: 5px 12px; display: flex; align-items: center; gap: 6px; z-index: 50;
+    }
+    .popover {
+      position: absolute; bottom: 56px; left: 50%; transform: translateX(-50%);
+      background: var(--surface-2); border: 1px solid #3d435c; border-radius: 12px;
+      padding: 8px; min-width: 230px; display: none; flex-direction: column; gap: 4px; z-index: 60;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    }
+    .popover.open { display: flex; }
+
+    /* Draggable Layers */
+    .layer-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 6px 8px; border-radius: 7px; background: var(--surface-3); margin-bottom: 5px;
+      cursor: grab; border: 1px solid transparent; transition: border-color 100ms ease;
+    }
+    .layer-row.active { border-color: var(--accent); background: #302435; }
+    .layer-row.drag-over { border-top: 2px solid var(--cyan); }
+    .layer-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* Buttons & Inputs (Apple instant pointer-down feedback) */
+    button {
+      background: var(--surface-3); color: var(--text); border: 1px solid #3b4158;
+      border-radius: 7px; padding: 5px 9px; cursor: pointer; font-weight: 600; font-size: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      transition: background 100ms ease, transform 90ms ease-out;
+    }
+    button:hover { border-color: var(--cyan); background: var(--surface-2); }
+    button:active { transform: scale(0.97); }
+    button.icon-btn { padding: 4px 6px; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.save { background: var(--green); border-color: var(--green); color: #07140b; }
+    button.active { background: #be123c; border-color: #be123c; color: #fff; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 6px; }
+    .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 4px; }
+    label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--muted); }
+    label.inline { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 12px; }
+    input, select, textarea {
+      background: var(--bg); color: var(--text); border: 1px solid #32374c;
+      border-radius: 7px; padding: 5px 8px; font: inherit; width: 100%;
+    }
+    input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent); }
+    textarea { min-height: 68px; font-family: Consolas, monospace; font-size: 11px; resize: vertical; }
+
+    /* Full 0%-100% range slider paired with manual numeric input */
+    .slider-pair { display: grid; grid-template-columns: 1fr 56px; align-items: center; gap: 8px; width: 100%; }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 6px; padding: 0; margin: 0;
+      border: 0; border-radius: 999px; background: #31364a; accent-color: var(--accent); cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 14px; height: 14px;
+      border-radius: 50%; background: var(--accent); border: 2px solid #fff; cursor: pointer;
+    }
+
+    .tabs { display: flex; gap: 5px; margin: 6px 0; }
+    .tabs button { flex: 1; padding: 5px 6px; font-size: 11px; }
+    .ev-check-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 7px 9px; border-radius: 8px; background: #191b24; margin-bottom: 5px;
+      border: 1px solid transparent;
+    }
+    .ev-check-row.editing { border-color: var(--accent); background: #261f2d; }
+    .thumb { width: 100%; height: 74px; object-fit: contain; background: #10121a; border-radius: 7px; border: 1px solid var(--border); margin-top: 6px; }
+    .var-row { display: flex; justify-content: space-between; align-items: center; padding: 5px 8px; background: #151722; border-radius: 7px; margin-top: 5px; }
+    .svg-ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+    .hint { position: absolute; top: 8px; right: 12px; font-size: 11px; color: #78829c; }
+    body { line-height: 1.45; }
+    header { flex-wrap: wrap; padding: 8px 12px; max-height: 40vh; overflow: auto; }
+    main > *, .grid2 > *, .grid4 > * { min-width: 0; }
+    .pane-nav { display: none; gap: 4px; }
+    .pane-nav [aria-pressed=true], .layer-row.active { background: var(--surface-3); border-color: var(--cyan); }
+    .layer-row { flex-wrap: wrap; gap: 4px; }
+    .layer-name { flex: 1 1 100%; text-align: start; background: transparent; border: none; }
+    .layer-name b { overflow: hidden; text-overflow: ellipsis; }
+    .layer-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+    button, select, input:not([type=checkbox],[type=color]) { min-height: 32px; line-height: 1.4; }
+    button.icon-btn { min-width: 32px; padding: 4px; justify-content: center; }
+    .svg-ic { width: 20px; height: 20px; fill: currentColor; stroke: none; }
+    button.save { color: white; background: var(--primary, #be123c); border-color: var(--primary, #be123c); }
+    :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+    [hidden] { display: none !important; }
+    .canvas-wrap { border: none; outline: 1px solid #353a50; }
+    .stage-area { padding: 0; }
+    .floating-bar { flex-wrap: wrap; width: max-content; max-width: calc(100% - 12px); justify-content: center;
+      background: var(--surface); border-radius: 12px; padding: 6px; bottom: 6px; }
+    .popover { max-height: 55%; overflow: auto; max-width: 98%; bottom: var(--bar-height, 72px); }
+    #save-state, #toast { overflow-wrap: anywhere; color: var(--text); }
+    #save-state[data-error=true] { color: var(--error, #fe505f); }
+    .box, .rh { touch-action: none; }
+    button { font-family: inherit; font-size: .875rem; }
+    label, textarea { font-size: .8125rem; }
+    .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid4 { grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); }
+    .stage-area { color: #ecf0f8; }
+    .floating-bar, .popover { color: var(--text); }
+    .layer-row { height: auto; }
+    .pane-nav button { min-width: 0; }
+    .pane-nav button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
+    .hint { color: var(--muted); }
+    @media (max-width: 1199px) {
+      main { grid-template-columns: 300px minmax(0, 1fr); }
+      .pane-nav { display: flex; }
+      main:not([data-pane=properties]) .right-col, main[data-pane=properties] .left-col { display: none; }
+      .right-col { grid-column: 1; grid-row: 1; }
+      .stage-area { grid-column: 2; grid-row: 1; }
+      .hint { display: none; }
+    }
+    @media (max-width: 799px) {
+      main { display: block; }
+      main > * { height: 100%; }
+      main:not([data-pane=canvas]) .stage-area, main[data-pane=canvas] .left-col { display: none; }
+      header { gap: 4px; padding: 6px; }
+      .pane-nav { width: 100%; position: sticky; bottom: 0; background: var(--surface); }
+      .pane-nav button { flex: 1; }
+      .brand, .brand + span { display: none; }
+    }
+    @media (pointer: coarse) { button, button.icon-btn { min-height: 44px; min-width: 44px; } }
+    @media (forced-colors: active) { :focus-visible { outline-color: Highlight; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="brand-dot"></span><span>TTL ADVANCE Studio</span></div>
+    <span style="opacity:.3">|</span>
+    <span style="color:var(--muted);">Scene</span>
+    <select aria-label="Scene" id="preset-select" style="width:130px;"></select>
+    <button id="btn-new-preset"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#add"/></svg>New</button>
+    <button id="btn-export"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#download"/></svg>Export</button>
+    <button id="btn-import"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#upload"/></svg>Import</button>
+    <input id="file-import" type="file" accept=".json" style="display:none;" />
+    <input id="file-upload-media" type="file" accept=".gif,.png,.jpg,.jpeg,.webp,.svg" style="display:none;" />
+    <input id="file-upload-audio" type="file" accept=".mp3,.wav,.ogg,.m4a" style="display:none;" />
+    <button id="btn-copy-url"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#link"/></svg>Copy OBS Link</button>
+    <button id="btn-save" class="save"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#save"/></svg>Save preset</button>
+    <span id="save-state" role="status">Loading…</span>
+    <button id="retry" hidden>Retry</button>
+    <span id="toast" role="status"></span>
+    <nav class="pane-nav" aria-label="Workspace">
+      <button data-view="layers">Layers</button>
+      <button data-view="canvas" aria-pressed="true">Canvas</button>
+      <button data-view="properties">Properties</button>
+    </nav>
+  </header>
+
+  <main data-pane="canvas">
+    <!-- LEFT COLUMN: Layers (drag reorder) + Position & Size + Typography -->
+    <aside class="col-scroll left-col" aria-label="Layers">
+      <label class="inline"><input type="checkbox" id="reduce-motion"> Reduce broadcast motion</label>
+      <details open>
+        <summary>
+          <span class="sum-left"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#songs"/></svg>Layers (Drag to Reorder)</span>
+          <span id="layer-count" style="opacity:.6;font-size:11px;">0</span>
+        </summary>
+        <div class="sec-body" id="layer-list"></div>
+      </details>
+
+      <details open>
+        <summary><span class="sum-left"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#settings"/></svg>Position, size & style</span></summary>
+        <div class="sec-body" id="sec-pos">Select a widget.</div>
+      </details>
+
+      <details>
+        <summary><span class="sum-left"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#gear"/></svg>Typography</span></summary>
+        <div class="sec-body" id="sec-typo">Select a widget.</div>
+      </details>
+    </aside>
+
+    <!-- CENTER COLUMN: 9:16 Live Preview Canvas + Smart Snap Guides + Floating Toolbar -->
+    <section class="stage-area">
+      <div class="hint">Drag sides/corners to resize | Arrows: 1px | Shift+Arrows: 10px | Ctrl+Z/Y | Ctrl+S</div>
+      <div id="canvas" class="canvas-wrap grid-on">
+        <div id="safe-top" class="safe-top">TikTok Top Bar</div>
+        <div id="safe-bottom" class="safe-bottom">TikTok Chat & Caption Safe Zone</div>
+        <div id="guide-v" class="guide-v"></div>
+        <div id="guide-h" class="guide-h"></div>
+        <div id="preview-layer"></div>
+      </div>
+
+      <div id="pop-add" class="popover">
+        <strong style="font-size:11px;color:var(--muted);padding:2px 4px;">Add Widget</strong>
+        <button onclick="addWidget('alertbox')">AlertBox (Follow/Sub/Gift/Goal)</button>
+        <button onclick="addWidget('goal')">Stream Goal (Bar / Circle / Gift Jar)</button>
+        <button onclick="addWidget('top3')">Leaderboard (Top 1–10: Gifts/Likes/Time/Mixed)</button>
+        <button onclick="addWidget('music')">Music Queue (Now Playing + Next 2)</button>
+        <button onclick="addWidget('sr_banner')">Song Request Status Banner (!sr Open/Closed)</button>
+        <button onclick="addWidget('buddies')">Live Buddies (GIF Tiers & Evolution)</button>
+        <button onclick="addWidget('label','latest_follower')">Label: Latest Follower</button>
+        <button onclick="addWidget('label','total_followers')">Label: Total Followers</button>
+        <button onclick="addWidget('label','latest_gifter')">Label: Latest Gifter</button>
+        <button onclick="addWidget('label','top_gifter')">Label: Top Gifter</button>
+        <button onclick="addWidget('custom')">Static / Custom HTML & CSS</button>
+      </div>
+
+      <div id="pop-emulate" class="popover">
+        <label class="inline" style="padding:4px 2px;"><input id="chk-live-obs" type="checkbox" /> Preview live on OBS</label>
+        <button onclick="emulate('follow')">Follower event</button>
+        <button onclick="emulate('sub')">Subscriber event</button>
+        <button onclick="emulate('gift')">Gift event (100 coins)</button>
+        <button onclick="emulate('goal')">Goal Reached event</button>
+      </div>
+
+      <div class="floating-bar">
+        <button onclick="togglePop('pop-add')"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#add"/></svg>Widget</button>
+        <button onclick="togglePop('pop-emulate')"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#play"/></svg>Emulate</button>
+        <button class="icon-btn" onclick="undo()" title="Undo (Ctrl+Z)"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#undo"/></svg></button>
+        <button class="icon-btn" onclick="redo()" title="Redo (Ctrl+Y)"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#redo"/></svg></button>
+        <button class="icon-btn" onclick="toggleGrid()" title="Toggle Grid"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#grid"/></svg></button>
+        <button class="icon-btn" onclick="toggleSafe()" title="TikTok Safe Zones"><svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#safe"/></svg></button>
+        <span style="opacity:.3">|</span>
+        <span>Volume</span>
+        <input aria-label="Alert volume" id="master-vol" type="range" min="0" max="100" value="100" style="width:76px;" />
+        <input aria-label="Alert volume percent" id="master-vol-num" type="number" min="0" max="100" value="100" style="width:52px;padding:3px 5px;" />
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Dedicated Widget & StreamElements AlertBox Settings -->
+    <aside class="col-scroll right-col" aria-label="Properties" tabindex="-1">
+      <div id="sec-settings">Select a widget to edit its settings.</div>
+    </aside>
+  </main>
+
+  <script>
+    let SCALE = 0.32;
+    const SNAP_PX = 14;
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const ENTER_ANIMS = ["none","fadeIn","fadeInUp","fadeInDown","fadeInLeft","fadeInRight","slideInUp","slideInDown","slideInLeft","slideInRight","zoomIn","bounceIn","flipInX","flipInY","rotateIn","rollIn","lightSpeedIn"];
+    const EXIT_ANIMS = ["none","fadeOut","fadeOutUp","fadeOutDown","fadeOutLeft","fadeOutRight","slideOutUp","slideOutDown","slideOutLeft","slideOutRight","zoomOut","bounceOut","flipOutX","flipOutY","rotateOut","rollOut","lightSpeedOut"];
+
+    const IC = Object.fromEntries(
+      "eye eyeOff lock unlock copy trash gear upload play grip up down".split(" ").map(name =>
+        [name, `<svg class="svg-ic" aria-hidden="true"><use href="/overlays/symbols.svg#${name}"/></svg>`])
+    );
+
+    let doc = null, activePresetName = "INICIO", selectedId = null;
+    let activeAlertEvent = "follow", typoSubTab = "text";
+    let assets = { images: [], audio: [] };
+    let dragLayerIdx = null;
+    const undoStack = [], redoStack = [];
+    let previewAudio = null;
+
+    const toastEl = document.getElementById("toast");
+    const guideV = document.getElementById("guide-v");
+    const guideH = document.getElementById("guide-h");
+    const canvasEl = document.getElementById("canvas");
+
+    const toast = (m) => { toastEl.textContent = m; setTimeout(() => { if (toastEl.textContent === m) toastEl.textContent = ""; }, 2400); };
+    const curPreset = () => doc.presets[activePresetName];
+    const selPanel = () => (curPreset()?.panels || []).find((p) => p.id === selectedId);
+    const hideGuides = () => { guideV.style.display = "none"; guideH.style.display = "none"; };
+
+    const main = document.querySelector("main");
+    const stage = document.querySelector(".stage-area");
+    const toolbar = document.querySelector(".floating-bar");
+    const saveState = document.getElementById("save-state");
+    const retry = document.getElementById("retry");
+    const saveButton = document.getElementById("btn-save");
+    const motion = document.getElementById("reduce-motion");
+    let saved = "", saving = false;
+
+    function showPane(view) {
+      main.dataset.pane = view;
+      document.querySelectorAll("[data-view]").forEach(button => {
+        button.setAttribute("aria-pressed", button.dataset.view === view);
+      });
+      if (view === "properties") document.querySelector(".right-col").focus();
+      if (view === "layers") document.querySelector(".layer-row.active .layer-name")?.focus();
+      if (view === "canvas") canvasEl.focus();
+    }
+    canvasEl.tabIndex = 0;
+    canvasEl.setAttribute("aria-label", "Canvas. Arrow keys move the selected layer. Shift moves ten pixels.");
+    document.querySelectorAll("[data-view]").forEach(button => {
+      button.onclick = () => showPane(button.dataset.view);
+    });
+    function fitStage() {
+      if (!stage.clientWidth || !stage.clientHeight) return;
+      const bottom = toolbar.offsetHeight + 18;
+      const top = document.querySelector(".hint").offsetHeight + 16;
+      stage.style.setProperty("--bar-height", bottom + "px");
+      stage.style.paddingBlock = top + "px " + bottom + "px";
+      SCALE = Math.max(0.01, Math.min((stage.clientWidth - 20) / 1080, (stage.clientHeight - top - bottom) / 1920));
+      canvasEl.style.width = 1080 * SCALE + "px";
+      canvasEl.style.height = 1920 * SCALE + "px";
+      if (doc) renderCanvas();
+    }
+    const observer = new ResizeObserver(fitStage);
+    observer.observe(stage, {box: "border-box"});
+    observer.observe(toolbar);
+
+    function status(message, failed = false) {
+      saveState.textContent = message;
+      saveState.dataset.error = String(failed);
+      retry.hidden = !failed;
+    }
+    function dirty() {
+      if (!saving && retry.hidden) status("Unsaved changes");
+    }
+    const snapshot = () => JSON.stringify({doc, activePresetName, selectedId});
+    function pushUndo() {
+      if (!doc) return;
+      const entry = snapshot();
+      if (undoStack.at(-1) !== entry) undoStack.push(entry);
+      if (undoStack.length > 40) undoStack.shift();
+      redoStack.length = 0;
+      dirty();
+    }
+    function restore(from, to) {
+      if (!from.length) return;
+      to.push(snapshot());
+      ({doc, activePresetName, selectedId} = JSON.parse(from.pop()));
+      if (!curPreset()) activePresetName = Object.keys(doc.presets)[0];
+      if (!selPanel()) selectedId = curPreset().panels[0]?.id ?? null;
+      renderAll();
+      dirty();
+    }
+    function undo() { restore(undoStack, redoStack); }
+    function redo() { restore(redoStack, undoStack); }
+    let editing = null;
+    document.addEventListener("input", event => {
+      if (!doc || event.target.matches("#preset-select, #chk-live-obs, [type=file]")) return;
+      if (editing !== event.target) pushUndo();
+      editing = event.target;
+      dirty();
+    }, true);
+    document.addEventListener("change", () => { editing = null; });
+    motion.onchange = () => {
+      doc.reduce_motion = motion.checked;
+      document.documentElement.classList.toggle("reduce-motion", motion.checked);
+    };
+    window.addEventListener("beforeunload", event => {
+      if (doc && JSON.stringify(doc) !== saved) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    });
+
+    function togglePop(id) {
+      ["pop-add", "pop-emulate"].forEach((k) => {
+        document.getElementById(k).classList.toggle("open", k === id && !document.getElementById(k).classList.contains("open"));
+      });
+    }
+
+    function sliderPairHtml(id, min, max, val) {
+      const v = Math.max(min, Math.min(max, Number(val ?? min)));
+      return `<div class="slider-pair"><input id="${id}" type="range" min="${min}" max="${max}" value="${v}" /><input id="${id}-num" type="number" min="${min}" max="${max}" value="${v}" /></div>`;
+    }
+
+    function bindSliderPair(id, min, max, onChange) {
+      const r = document.getElementById(id), n = document.getElementById(`${id}-num`);
+      if (!r || !n) return;
+      const label = r.closest("label")?.firstChild?.textContent.trim() || id.replaceAll("-", " ");
+      if (!n.hasAttribute("aria-label")) n.setAttribute("aria-label", label + " value");
+      if (!r.hasAttribute("aria-label")) r.setAttribute("aria-label", label);
+      r.oninput = () => { const v = Math.max(min, Math.min(max, Number(r.value))); n.value = v; onChange(v); };
+      n.oninput = () => { const v = Math.max(min, Math.min(max, Number(n.value || 0))); r.value = v; onChange(v); };
+    }
+
+    // --- Illustrator Smart Snap ---
+    function computeSmartSnap(moving, nx, ny) {
+      const xTargets = [0, 540, 1080];
+      const yTargets = [0, 170, 960, 1510, 1920];
+      for (const o of curPreset().panels) {
+        if (!o.enabled || o.id === moving.id) continue;
+        xTargets.push(o.x, o.x + Math.round(o.w / 2), o.x + o.w);
+        yTargets.push(o.y, o.y + Math.round(o.h / 2), o.y + o.h);
+      }
+      let bestX = nx, snapX = null, bestDx = SNAP_PX + 1;
+      for (const [off, anc] of [[0, nx], [Math.round(moving.w / 2), nx + Math.round(moving.w / 2)], [moving.w, nx + moving.w]]) {
+        for (const t of xTargets) { const d = Math.abs(anc - t); if (d < bestDx) { bestDx = d; bestX = t - off; snapX = t; } }
+      }
+      let bestY = ny, snapY = null, bestDy = SNAP_PX + 1;
+      for (const [off, anc] of [[0, ny], [Math.round(moving.h / 2), ny + Math.round(moving.h / 2)], [moving.h, ny + moving.h]]) {
+        for (const t of yTargets) { const d = Math.abs(anc - t); if (d < bestDy) { bestDy = d; bestY = t - off; snapY = t; } }
+      }
+      if (snapX !== null) { guideV.style.left = `${Math.round(snapX * SCALE)}px`; guideV.style.display = "block"; } else guideV.style.display = "none";
+      if (snapY !== null) { guideH.style.top = `${Math.round(snapY * SCALE)}px`; guideH.style.display = "block"; } else guideH.style.display = "none";
+      return { x: Math.max(0, Math.min(1080 - moving.w, bestX)), y: Math.max(0, Math.min(1920 - moving.h, bestY)) };
+    }
+
+    function renderCanvas() {
+      const pset = curPreset();
+      canvasEl.classList.toggle("grid-on", !!pset.show_grid);
+      document.querySelector('[onclick="toggleGrid()"]').setAttribute("aria-pressed", !!pset.show_grid);
+      document.querySelector('[onclick="toggleSafe()"]').setAttribute("aria-pressed", !!pset.show_safe_zones);
+      document.getElementById("safe-top").style.display = pset.show_safe_zones ? "flex" : "none";
+      document.getElementById("safe-bottom").style.display = pset.show_safe_zones ? "flex" : "none";
+      canvasEl.querySelectorAll(".box").forEach((b) => b.remove());
+
+      pset.panels.forEach((p, zIdx) => {
+        if (!p.enabled) return;
+        const box = document.createElement("div");
+        box.className = `box ${p.id === selectedId ? "selected" : ""} ${p.locked ? "locked" : ""}`;
+        box.style.zIndex = String(10 + zIdx);
+        box.style.width = `${Math.round(p.w * SCALE)}px`;
+        box.style.height = `${Math.round(p.h * SCALE)}px`;
+        box.style.transform = `translate3d(${Math.round(p.x * SCALE)}px, ${Math.round(p.y * SCALE)}px, 0)`;
+        box.style.borderColor = p.id === selectedId ? "#fe2c55" : (p.accent || "#facc15");
+        if (p.type === "music") {
+          const acc = esc(p.accent || "#25f4ee");
+          const nowL = esc(p.now_label || "NOW");
+          const nextL = esc(p.next_label || "NEXT");
+          box.innerHTML = `<div style="width:94%;display:flex;flex-direction:column;gap:4px;pointer-events:none;font-size:9px;text-align:left;">
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border-radius:6px;border:1px solid ${acc};background:rgba(37,244,238,0.12);">
+              <span><b style="color:${acc};">• For the First Time</b><br/><span style="opacity:.7;">Mac DeMarco</span></span>
+              ${p.show_badges !== false ? `<span style="font-size:7px;padding:1px 5px;border-radius:99px;border:1px solid ${acc};color:${acc};">${nowL}</span>` : ""}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:3px 6px;border-radius:6px;background:rgba(255,255,255,0.06);">
+              <span><b style="color:${acc};">#1</b> Epoch Remix <span style="opacity:.6;">• Viewer</span></span>
+              ${p.show_badges !== false ? `<span style="font-size:7px;padding:1px 5px;border-radius:99px;border:1px solid ${acc};color:${acc};">${nextL}</span>` : ""}
+            </div>
+          </div>`;
+        } else {
+          box.innerHTML = `<div style="color:${esc(p.accent || "#25f4ee")};pointer-events:none;">${esc(p.name)}</div><div style="opacity:.6;font-weight:500;pointer-events:none;">${esc(String(p.type || "").toUpperCase())}</div>`;
+        }
+
+        // 1:1 Pointer Capture Drag (60fps CPU-safe)
+        box.onpointerdown = (e) => {
+          if (e.target.classList.contains("rh")) return;
+          if (selectedId !== p.id) { selectedId = p.id; renderLayers(); renderSidebars(); renderCanvas(); return; }
+          if (p.locked) return;
+          box.setPointerCapture(e.pointerId);
+          pushUndo();
+          const sx = e.clientX, sy = e.clientY, ox = p.x, oy = p.y;
+          let raf = 0, pe = null;
+          const step = () => {
+            raf = 0; if (!pe) return;
+            const sn = computeSmartSnap(p, Math.round(ox + (pe.clientX - sx) / SCALE), Math.round(oy + (pe.clientY - sy) / SCALE));
+            p.x = sn.x; p.y = sn.y;
+            box.style.transform = `translate3d(${Math.round(p.x * SCALE)}px, ${Math.round(p.y * SCALE)}px, 0)`;
+          };
+          box.onpointermove = (m) => { pe = m; if (!raf) raf = requestAnimationFrame(step); };
+          box.onpointerup = () => {
+            if (raf) { cancelAnimationFrame(raf); step(); }
+            box.onpointermove = null; box.onpointerup = null;
+            hideGuides(); renderPosSection();
+          };
+        };
+
+        // 8-direction side + corner resize handles
+        if (!p.locked) {
+          for (const dir of ["n","s","e","w","ne","nw","se","sw"]) {
+            const h = document.createElement("div");
+            h.className = `rh rh-${dir}`;
+            h.onpointerdown = (e) => {
+              e.stopPropagation();
+              h.setPointerCapture(e.pointerId);
+              pushUndo();
+              const sx = e.clientX, sy = e.clientY, ox = p.x, oy = p.y, ow = p.w, oh = p.h;
+              let raf = 0, pe = null;
+              const step = () => {
+                raf = 0; if (!pe) return;
+                const dx = Math.round((pe.clientX - sx) / SCALE);
+                const dy = Math.round((pe.clientY - sy) / SCALE);
+                let nx = ox, ny = oy, nw = ow, nh = oh;
+                if (dir.includes("e")) nw = Math.max(100, Math.min(1080 - ox, ow + dx));
+                if (dir.includes("s")) nh = Math.max(50, Math.min(1920 - oy, oh + dy));
+                if (dir.includes("w")) { nw = Math.max(100, Math.min(ox + ow, ow - dx)); nx = ox + (ow - nw); }
+                if (dir.includes("n")) { nh = Math.max(50, Math.min(oy + oh, oh - dy)); ny = oy + (oh - nh); }
+                p.x = nx; p.y = ny; p.w = nw; p.h = nh;
+                box.style.transform = `translate3d(${Math.round(p.x * SCALE)}px, ${Math.round(p.y * SCALE)}px, 0)`;
+                box.style.width = `${Math.round(p.w * SCALE)}px`;
+                box.style.height = `${Math.round(p.h * SCALE)}px`;
+              };
+              h.onpointermove = (m) => { pe = m; if (!raf) raf = requestAnimationFrame(step); };
+              h.onpointerup = () => {
+                if (raf) { cancelAnimationFrame(raf); step(); }
+                h.onpointermove = null; h.onpointerup = null;
+                renderPosSection();
+              };
+            };
+            box.appendChild(h);
+          }
+        }
+        canvasEl.appendChild(box);
+      });
+    }
+
+    // --- Drag-and-Drop Reorderable Layers ---
+    function renderLayers() {
+      const list = document.getElementById("layer-list");
+      const panels = curPreset().panels;
+      document.getElementById("layer-count").textContent = `${panels.length}`;
+      list.innerHTML = "";
+
+      // Render top-most layer first (reverse array order)
+      for (let idx = panels.length - 1; idx >= 0; idx--) {
+        const p = panels[idx];
+        const row = document.createElement("div");
+        row.className = `layer-row ${p.id === selectedId ? "active" : ""}`;
+        row.draggable = true;
+        row.ondragstart = () => { dragLayerIdx = idx; };
+        row.ondragover = (e) => { e.preventDefault(); row.classList.add("drag-over"); };
+        row.ondragleave = () => row.classList.remove("drag-over");
+        row.ondrop = (e) => {
+          e.preventDefault(); row.classList.remove("drag-over");
+          if (dragLayerIdx === null || dragLayerIdx === idx) return;
+          pushUndo();
+          const [moved] = panels.splice(dragLayerIdx, 1);
+          panels.splice(idx, 0, moved);
+          dragLayerIdx = null;
+          renderAll();
+        };
+        row.dataset.layer = p.id;
+        row.onclick = () => {
+          selectedId = p.id;
+          renderAll();
+          document.querySelector(".layer-row.active .layer-name")?.focus();
+        };
+
+        const left = document.createElement("button");
+        left.setAttribute("aria-pressed", p.id === selectedId);
+        left.className = "layer-name";
+        left.innerHTML = `${IC.grip}<b>${esc(p.name)}</b>`;
+
+        const btns = document.createElement("div");
+        btns.className = "layer-actions";
+        const mk = (svg, title, fn) => {
+          const b = document.createElement("button");
+          b.className = "icon-btn"; b.title = title; b.innerHTML = svg;
+          b.setAttribute("aria-label", title + " " + p.name);
+          b.onclick = (e) => {
+            e.stopPropagation();
+            const position = [...btns.children].indexOf(b);
+            pushUndo();
+            fn();
+            renderAll();
+            const restored = [...list.children].find(item => item.dataset.layer === p.id);
+            const focus = restored?.querySelector(".layer-actions")?.children[position];
+            if (focus && !focus.disabled) focus.focus();
+            else (restored || list.querySelector(".active") || list.firstElementChild)?.querySelector("button")?.focus();
+          };
+          return b;
+        };
+        btns.append(
+          mk(p.enabled ? IC.eye : IC.eyeOff, p.enabled ? "Hide" : "Show", () => { p.enabled = !p.enabled; }),
+          mk(p.locked ? IC.lock : IC.unlock, p.locked ? "Unlock" : "Lock", () => { p.locked = !p.locked; }),
+          mk(IC.copy, "Duplicate", () => { const c = JSON.parse(JSON.stringify(p)); c.id = `${p.type}_${Date.now().toString(36)}`; c.x = Math.min(1080 - c.w, c.x + 24); c.y = Math.min(1920 - c.h, c.y + 24); panels.push(c); selectedId = c.id; }),
+          mk(IC.trash, "Delete", () => { panels.splice(idx, 1); if (selectedId === p.id) selectedId = panels[0]?.id || null; })
+        );
+        for (const [step, title, svg] of [[1, "Move up", IC.up], [-1, "Move down", IC.down]]) {
+          const move = mk(svg, title, () => {
+            panels.splice(idx, 1);
+            panels.splice(idx + step, 0, p);
+            selectedId = p.id;
+          });
+          move.disabled = !panels[idx + step];
+          btns.append(move);
+        }
+        row.append(left, btns);
+        list.appendChild(row);
+      }
+    }
+
+    function renderSidebars() { renderPosSection(); renderTypoSection(); renderSettingsSection(); }
+
+    function renderPosSection() {
+      const el = document.getElementById("sec-pos");
+      const p = selPanel();
+      if (!p) { el.innerHTML = "Select a widget."; return; }
+      el.innerHTML = `
+        <div class="grid2">
+          <label>X (px) <input id="p-x" type="number" value="${p.x}" /></label>
+          <label>Y (px) <input id="p-y" type="number" value="${p.y}" /></label>
+          <label>Width (px) <input id="p-w" type="number" value="${p.w}" /></label>
+          <label>Height (px) <input id="p-h" type="number" value="${p.h}" /></label>
+          <label>Rotation (deg) <input id="p-rot" type="number" value="${p.rotation ?? 0}" /></label>
+          <label>Accent <input id="p-acc" type="color" value="${p.accent || "#25f4ee"}" /></label>
+        </div>
+        <label style="margin-top:8px;">Opacity (%) ${sliderPairHtml("p-op", 0, 100, p.opacity ?? 85)}</label>
+        <label style="margin-top:6px;">Corner Radius (px) ${sliderPairHtml("p-rad", 0, 48, p.radius ?? 20)}</label>
+        <div class="grid2" style="margin-top:8px;">
+          <label class="inline"><input id="p-bg" type="checkbox" ${p.has_bg ? "checked" : ""} /> Background</label>
+          <label class="inline"><input id="p-bd" type="checkbox" ${p.border ? "checked" : ""} /> Border</label>
+        </div>
+        <div class="tabs" style="margin-top:8px;">
+          <button onclick="centerWidget('h')">Center H</button>
+          <button onclick="centerWidget('v')">Center V</button>
+        </div>`;
+      const b = (id, fn) => { const n = document.getElementById(id); if (n) n.oninput = () => { fn(n); renderCanvas(); }; };
+      b("p-x", (n) => { p.x = Number(n.value); });
+      b("p-y", (n) => { p.y = Number(n.value); });
+      b("p-w", (n) => { p.w = Math.max(80, Number(n.value)); });
+      b("p-h", (n) => { p.h = Math.max(40, Number(n.value)); });
+      b("p-rot", (n) => { p.rotation = Number(n.value); });
+      b("p-acc", (n) => { p.accent = n.value; });
+      b("p-bg", (n) => { p.has_bg = n.checked; });
+      b("p-bd", (n) => { p.border = n.checked; });
+      bindSliderPair("p-op", 0, 100, (v) => { p.opacity = v; });
+      bindSliderPair("p-rad", 0, 48, (v) => { p.radius = v; });
+    }
+
+    function renderTypoSection() {
+      const el = document.getElementById("sec-typo");
+      const p = selPanel();
+      if (!p) { el.innerHTML = "Select a widget."; return; }
+      const t = (p.typo = p.typo || { font: p.font || "Segoe UI", color: "#ffffff", weight: "700", size: p.font_size || 28, line_height: 1.25, align: p.align || "left", shadow: true, highlight_effect: "pulse", highlight_color: p.accent || "#25f4ee" });
+      let body = "";
+      if (typoSubTab === "text") {
+        body = `<div class="grid2">
+          <label>Font <input id="t-font" value="${t.font || "Segoe UI"}" /></label>
+          <label>Weight <select id="t-w">${["400","600","700","800","900"].map((w) => `<option value="${w}" ${String(t.weight) === w ? "selected" : ""}>${w}</option>`).join("")}</select></label>
+          <label>Color <input id="t-col" type="color" value="${t.color || "#ffffff"}" /></label>
+          <label>Size (px) <input id="t-sz" type="number" value="${t.size ?? 28}" /></label>
+          <label>Line Height <input id="t-lh" type="number" step="0.1" value="${t.line_height ?? 1.25}" /></label>
+          <label>Align <select id="t-al">${["left","center","right"].map((a) => `<option value="${a}" ${t.align === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+          <label>Casing <select id="t-cs">${[["none","Normal"],["uppercase","AB"],["lowercase","ab"],["capitalize","Aa"]].map(([v,l]) => `<option value="${v}" ${(t.casing || "none") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Stroke (px) <input id="t-st" type="number" value="${t.stroke_px ?? 0}" /></label>
+          <label class="inline"><input id="t-it" type="checkbox" ${t.italic ? "checked" : ""} /> Italic</label>
+          <label class="inline"><input id="t-ul" type="checkbox" ${t.underline ? "checked" : ""} /> Underline</label>
+          <label class="inline"><input id="t-sh" type="checkbox" ${t.shadow ? "checked" : ""} /> Shadow</label>
+          <label>Highlight <select id="t-hl">${["pulse","none"].map((h) => `<option value="${h}" ${(t.highlight_effect || "pulse") === h ? "selected" : ""}>${h}</option>`).join("")}</select></label>
+          <label>Highlight Color <input id="t-hlc" type="color" value="${t.highlight_color || "#25f4ee"}" /></label>
+        </div>`;
+      } else {
+        body = `<strong style="font-size:11px;color:var(--muted);">Margin (px)</strong>
+          <div class="grid4">
+            <label>T <input id="t-mt" type="number" value="${t.margin_t ?? 0}" /></label>
+            <label>R <input id="t-mr" type="number" value="${t.margin_r ?? 0}" /></label>
+            <label>B <input id="t-mb" type="number" value="${t.margin_b ?? 0}" /></label>
+            <label>L <input id="t-ml" type="number" value="${t.margin_l ?? 0}" /></label>
+          </div>
+          <div class="grid2">
+            <label>Letter Spacing <input id="t-ls" type="number" value="${t.letter_spacing ?? 0}" /></label>
+            <label>Word Spacing <input id="t-ws" type="number" value="${t.word_spacing ?? 0}" /></label>
+          </div>`;
+      }
+      el.innerHTML = `<div class="tabs"><button class="${typoSubTab === "text" ? "active" : ""}" onclick="setTypoTab('text')">Text</button><button class="${typoSubTab === "adv" ? "active" : ""}" onclick="setTypoTab('adv')">Advanced</button></div>${body}`;
+      const b = (id, fn) => { const n = document.getElementById(id); if (n) n.oninput = () => fn(n); };
+      b("t-font", (n) => { t.font = n.value; p.font = n.value; });
+      b("t-w", (n) => { t.weight = n.value; });
+      b("t-col", (n) => { t.color = n.value; });
+      b("t-sz", (n) => { t.size = Number(n.value); p.font_size = t.size; });
+      b("t-lh", (n) => { t.line_height = Number(n.value); });
+      b("t-al", (n) => { t.align = n.value; p.align = n.value; });
+      b("t-cs", (n) => { t.casing = n.value; });
+      b("t-st", (n) => { t.stroke_px = Number(n.value); });
+      b("t-it", (n) => { t.italic = n.checked; });
+      b("t-ul", (n) => { t.underline = n.checked; });
+      b("t-sh", (n) => { t.shadow = n.checked; });
+      b("t-hl", (n) => { t.highlight_effect = n.value; });
+      b("t-hlc", (n) => { t.highlight_color = n.value; });
+      b("t-mt", (n) => { t.margin_t = Number(n.value); });
+      b("t-mr", (n) => { t.margin_r = Number(n.value); });
+      b("t-mb", (n) => { t.margin_b = Number(n.value); });
+      b("t-ml", (n) => { t.margin_l = Number(n.value); });
+      b("t-ls", (n) => { t.letter_spacing = Number(n.value); });
+      b("t-ws", (n) => { t.word_spacing = Number(n.value); });
+    }
+
+    // --- RIGHT COLUMN: StreamElements-Divided Settings Inspector ---
+    function renderSettingsSection() {
+      const el = document.getElementById("sec-settings");
+      const p = selPanel();
+      if (!p) { el.innerHTML = `<details open><summary>Settings</summary><div class="sec-body">Select a widget from Layers or Canvas.</div></details>`; return; }
+
+      let html = `<details open><summary>Widget: ${esc(p.name)}</summary><div class="sec-body">
+        <label>Widget Name <input id="s-name" value="${esc(p.name)}" /></label>`;
+
+      if (p.type === "label") {
+        html += `<div class="grid2">
+          <label>Source <select id="s-lkind">${["latest_follower","total_followers","latest_gifter","top_gifter","latest_sub"].map((k) => `<option value="${k}" ${p.label_kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>
+          <label>Template <input id="s-ltpl" value="${(p.label_template || "Latest: {name}").replace(/"/g, "&quot;")}" /></label>
+        </div><small style="color:var(--muted);">Variables: {name}, {count}, {coins}</small>`;
+      } else if (p.type === "goal") {
+        html += `<div class="grid2" style="margin-top:6px;">
+          <label>Goal Type <select id="s-gkind">${[["coins","Coins"],["likes","Likes"],["followers","Followers"]].map(([v,l]) => `<option value="${v}" ${(p.goal_kind || "coins") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Goal Style <select id="s-gstyle">${[["bar","Progress Bar"],["circle","Circular %"],["jar","2D Physics Gift Jar"]].map(([v,l]) => `<option value="${v}" ${p.goal_style === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Target <input id="s-gtgt" type="number" value="${p.goal_target ?? 500}" /></label>
+          <label>Level-Up Step <input id="s-gstep" type="number" value="${p.goal_step ?? 500}" /></label>
+        </div>
+        <label class="inline" style="margin-top:6px;"><input id="s-gauto" type="checkbox" ${p.goal_auto_level_up ? "checked" : ""} /> Auto Level-Up when reached</label>`;
+      } else if (p.type === "top3") {
+        html += `<div class="grid2" style="margin-top:6px;">
+          <label>Mode <select id="s-lbmode">${[["mixed","Mixed"],["gifts","Gifts"],["likes","Likes"],["watch_time","Watch Time"]].map(([v,l]) => `<option value="${v}" ${(p.lb_mode || "mixed") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <label>Top Count (1–10) <input id="s-lblim" type="number" min="1" max="10" value="${p.lb_limit ?? 3}" /></label>
+        </div>`;
+      } else if (p.type === "sr_banner") {
+        html += `<div class="grid2" style="margin-top:6px;">
+          <label style="grid-column:span 2;">Open Text <input id="s-sropen" value="${(p.open_text || "Ask for a song with !sr").replace(/"/g, "&quot;")}" /></label>
+          <label style="grid-column:span 2;">Closed Text <input id="s-srclosed" value="${(p.closed_text || "Song requests closed").replace(/"/g, "&quot;")}" /></label>
+        </div>`;
+      } else if (p.type === "music") {
+        html += `<div class="grid2" style="margin-top:6px;">
+          <label>Next Songs Shown <input id="s-mnext" type="number" min="1" max="5" value="${p.max_next ?? 2}" /></label>
+          <label>Song Anim <select id="s-manim">${["slideInLeft","fadeInUp","zoomIn","none"].map((a) => `<option value="${a}" ${(p.song_anim || "slideInLeft") === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+          <label>NOW Badge Text <input id="s-mnow" value="${(p.now_label || "NOW").replace(/"/g, "&quot;")}" /></label>
+          <label>NEXT Badge Text <input id="s-mnxt" value="${(p.next_label || "NEXT").replace(/"/g, "&quot;")}" /></label>
+          <label>Title Color <input id="s-mtcol" type="color" value="${p.title_color || "#ffffff"}" /></label>
+          <label>Subtext Color <input id="s-mscol" type="color" value="${p.sub_color || "#cbd5e1"}" /></label>
+          <label>Card Radius (px) <input id="s-mcrad" type="number" min="0" max="32" value="${p.card_radius ?? 14}" /></label>
+          <label>Empty Text <input id="s-mempty" value="${(p.empty_text || "No song playing — type !sr <song>").replace(/"/g, "&quot;")}" /></label>
+        </div>
+        <div class="grid2" style="margin-top:6px;">
+          <label class="inline"><input id="s-mbadge" type="checkbox" ${p.show_badges !== false ? "checked" : ""} /> Show NOW / NEXT Badges</label>
+          <label class="inline"><input id="s-mreq" type="checkbox" ${p.show_requester !== false ? "checked" : ""} /> Show Requester</label>
+          <label class="inline"><input id="s-mnum" type="checkbox" ${p.show_numbers !== false ? "checked" : ""} /> Show # Numbers</label>
+          <label class="inline"><input id="s-mblur" type="checkbox" ${p.glass_blur !== false ? "checked" : ""} /> Glass Blur</label>
+        </div>`;
+      } else if (p.type === "buddies") {
+        p.tiers = p.tiers || [
+          { min_coins: 1, gif: "", font: "Segoe UI", color: "#ffffff" },
+          { min_coins: 50, gif: "", font: "Segoe UI", color: "#4ade80" },
+          { min_coins: 500, gif: "", font: "Impact", color: "#facc15" },
+        ];
+        const imgOpts = (sel) => [`<option value="">(Built-in)</option>`].concat(assets.images.map((f) => `<option value="${f}" ${sel === f ? "selected" : ""}>${f}</option>`)).join("");
+        const tiersHtml = p.tiers.map((t, i) => `
+          <div class="var-row" style="flex-direction:column;align-items:stretch;gap:5px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <b>Tier ${i + 1}</b>
+              <button class="icon-btn" aria-label="Delete tier ${i + 1}" onclick="delBuddyTier(${i})">${IC.trash}</button>
+            </div>
+            <div class="grid2">
+              <label>Min Coins <input type="number" value="${t.min_coins}" oninput="updBuddyTier(${i},'min_coins',Number(this.value))" /></label>
+              <label>Name Color <input type="color" value="${t.color || "#ffffff"}" oninput="updBuddyTier(${i},'color',this.value)" /></label>
+              <label>GIF/Sprite <select onchange="updBuddyTier(${i},'gif',this.value)">${imgOpts(t.gif)}</select></label>
+              <label>Font <input value="${t.font || "Segoe UI"}" oninput="updBuddyTier(${i},'font',this.value)" /></label>
+            </div>
+          </div>`).join("");
+        html += `<div class="grid2" style="margin-top:6px;">
+          <label>Default GIF/Sprite <select id="s-bgif">${imgOpts(p.idle_gif)}</select></label>
+          <div style="display:flex;align-items:flex-end;"><button onclick="triggerUpload('buddy')" style="width:100%;">${IC.upload} Upload GIF</button></div>
+          <label>Stay (s) <input id="s-bstay" type="number" value="${p.stay_s ?? 600}" /></label>
+          <label>Max Buddies <input id="s-bmax" type="number" value="${p.max_buddies ?? 20}" /></label>
+          <label>GIF W (px) <input id="s-bw" type="number" value="${p.gif_w ?? 64}" /></label>
+          <label>GIF H (px) <input id="s-bh" type="number" value="${p.gif_h ?? 64}" /></label>
+        </div>
+        <div class="grid2" style="margin-top:6px;">
+          <label class="inline"><input id="s-bjg" type="checkbox" ${p.jump_on_gift !== false ? "checked" : ""} /> Jump All on Gift</label>
+          <label class="inline"><input id="s-bjf" type="checkbox" ${p.jump_on_follow !== false ? "checked" : ""} /> Jump All on Follow</label>
+          <label class="inline"><input id="s-bdg" type="checkbox" ${p.dance_on_goal !== false ? "checked" : ""} /> Dance on Goal</label>
+          <label class="inline"><input id="s-btop" type="checkbox" ${p.keep_top3 !== false ? "checked" : ""} /> Keep Top 3 (Gold)</label>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+          <strong style="font-size:11px;">Gift Evolution Tiers</strong>
+          <button onclick="addBuddyTier()">+ Tier</button>
+        </div>
+        ${tiersHtml}`;
+      } else if (p.type === "custom") {
+        html += `<label style="margin-top:6px;">Custom HTML <textarea id="s-html">${p.custom_html || ""}</textarea></label>`;
+      }
+      html += `</div></details>`;
+
+      // StreamElements-style divided AlertBox
+      if (p.type === "alertbox") {
+        p.events = p.events || {};
+        const defs = [
+          ["follow", "Follower alert"],
+          ["sub", "Subscriber alert"],
+          ["gift", "Gift alert"],
+          ["goal", "Goal Reached alert"],
+        ];
+        const checklist = defs.map(([k, lbl]) => {
+          const evObj = p.events[k] || (p.events[k] = { enabled: true, volume: 85, duration: 4, anim_s: 0.45, exit_s: 0.45, message: "{name}", enter: "fadeInUp", exit: "fadeOutDown", layout: "row", text_color: "#ffffff", accent: "#25f4ee", size: 34, shadow: true, variations: [] });
+          return `<div class="ev-check-row ${activeAlertEvent === k ? "editing" : ""}">
+            <label class="inline"><input type="checkbox" ${evObj.enabled ? "checked" : ""} onchange="toggleAlertEnabled('${k}', this.checked)" /> ${lbl}</label>
+            <button class="icon-btn ${activeAlertEvent === k ? "active" : ""}" onclick="setAlertTab('${k}')" title="Configure ${lbl}">${IC.gear}</button>
+          </div>`;
+        }).join("");
+
+        const ev = p.events[activeAlertEvent];
+        const imgOpts = [`<option value="">(None)</option>`].concat(assets.images.map((f) => `<option value="${f}" ${ev.media === f ? "selected" : ""}>${f}</option>`)).join("");
+        const audOpts = [`<option value="">(Built-in Chime)</option>`].concat(assets.audio.map((f) => `<option value="${f}" ${ev.audio === f ? "selected" : ""}>${f}</option>`)).join("");
+        const varsList = (ev.variations || []).map((v, i) => `<div class="var-row"><span><b>${v.name}</b> (${v.condition === "exact" ? "=" : ">="}${v.amount}, ${v.chance ?? 100}%)</span><button class="icon-btn" aria-label="Delete variation ${i + 1}" onclick="delVariation(${i})">${IC.trash}</button></div>`).join("");
+
+        html += `
+          <details open><summary>AlertBox Events</summary><div class="sec-body">${checklist}</div></details>
+
+          <details open><summary>Media & Audio — ${activeAlertEvent.toUpperCase()}</summary><div class="sec-body">
+            ${ev.media ? `<img class="thumb" src="/assets/${encodeURIComponent(ev.media)}" />` : ""}
+            <div class="grid2">
+              <label>GIF / Image <select id="ev-med">${imgOpts}</select></label>
+              <div style="display:flex;align-items:flex-end;"><button onclick="triggerUpload('media')" style="width:100%;">${IC.upload} Upload Image/GIF</button></div>
+              <label>Audio <select id="ev-aud">${audOpts}</select></label>
+              <div style="display:flex;align-items:flex-end;gap:4px;">
+                <button onclick="triggerUpload('audio')" style="flex:1;">${IC.upload} Upload</button>
+                <button class="icon-btn" onclick="testAlertAudio()" title="Play Audio">${IC.play}</button>
+              </div>
+            </div>
+            <label style="margin-top:8px;">Alert Volume (%) ${sliderPairHtml("ev-vol", 0, 100, ev.volume ?? 85)}</label>
+            <div class="tabs" style="margin-top:8px;">${["overlap","row","column"].map((l) => `<button class="${(ev.layout || "row") === l ? "active" : ""}" onclick="setAlertLayout('${l}')">${l.toUpperCase()}</button>`).join("")}</div>
+            <label style="margin-top:6px;">Alert Message <input id="ev-msg" value="${(ev.message || "").replace(/"/g, "&quot;")}" /></label>
+            <div class="grid2">
+              <label>Duration (s) <input id="ev-dur" type="number" step="0.5" value="${ev.duration ?? 4}" /></label>
+              <label>Max Name Length <input id="ev-maxlen" type="number" value="${ev.max_name_len ?? 0}" /></label>
+            </div>
+          </div></details>
+
+          <details open><summary>Animation Settings</summary><div class="sec-body">
+            <div class="grid2">
+              <label>Enter Animation <select id="ev-ent">${ENTER_ANIMS.map((a) => `<option value="${a}" ${ev.enter === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+              <label>Enter Duration (s) <input id="ev-ents" type="number" step="0.1" value="${ev.anim_s ?? 0.45}" /></label>
+              <label>Exit Animation <select id="ev-ext">${EXIT_ANIMS.map((a) => `<option value="${a}" ${ev.exit === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+              <label>Exit Duration (s) <input id="ev-exts" type="number" step="0.1" value="${ev.exit_s ?? 0.45}" /></label>
+              <label>Text Enter Anim <select id="ev-tent">${ENTER_ANIMS.map((a) => `<option value="${a}" ${(ev.text_enter || "none") === a ? "selected" : ""}>${a}</option>`).join("")}</select></label>
+              <label>Show Text After (s) <input id="ev-taft" type="number" step="0.1" value="${ev.show_text_after ?? 0}" /></label>
+            </div>
+          </div></details>
+
+          <details><summary>Variations & TTS</summary><div class="sec-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label class="inline"><input id="ev-tts" type="checkbox" ${ev.tts ? "checked" : ""} /> Enable Alert TTS</label>
+              <button onclick="addVariation()">+ Add Variation</button>
+            </div>
+            <label class="inline" style="margin-top:6px;"><input id="ev-rand" type="checkbox" ${ev.random_variation ? "checked" : ""} /> Pick randomly if multiple match</label>
+            ${varsList || `<div style="color:var(--muted);margin-top:6px;font-size:11px;">No variations yet.</div>`}
+          </div></details>`;
+      }
+
+      html += `<details><summary>Custom CSS</summary><div class="sec-body">
+        <textarea id="s-css" placeholder="#panel-${p.id} { ... }">${p.custom_css || ""}</textarea>
+      </div></details>`;
+
+      el.innerHTML = html;
+
+      const b = (id, fn) => { const n = document.getElementById(id); if (n) n.oninput = () => { fn(n); renderCanvas(); }; };
+      b("s-name", (n) => { p.name = n.value; renderLayers(); });
+      b("s-lkind", (n) => { p.label_kind = n.value; });
+      b("s-ltpl", (n) => { p.label_template = n.value; });
+      b("s-gkind", (n) => { p.goal_kind = n.value; });
+      b("s-gstyle", (n) => { p.goal_style = n.value; });
+      b("s-gtgt", (n) => { p.goal_target = Math.max(1, Number(n.value)); });
+      b("s-gstep", (n) => { p.goal_step = Math.max(1, Number(n.value)); });
+      b("s-gauto", (n) => { p.goal_auto_level_up = n.checked; });
+      b("s-lbmode", (n) => { p.lb_mode = n.value; });
+      b("s-lblim", (n) => { p.lb_limit = Math.max(1, Math.min(10, Number(n.value))); });
+      b("s-sropen", (n) => { p.open_text = n.value; });
+      b("s-srclosed", (n) => { p.closed_text = n.value; });
+      b("s-mnext", (n) => { p.max_next = Math.max(1, Math.min(5, Number(n.value))); });
+      b("s-manim", (n) => { p.song_anim = n.value; });
+      b("s-mnow", (n) => { p.now_label = n.value; });
+      b("s-mnxt", (n) => { p.next_label = n.value; });
+      b("s-mtcol", (n) => { p.title_color = n.value; });
+      b("s-mscol", (n) => { p.sub_color = n.value; });
+      b("s-mcrad", (n) => { p.card_radius = Math.max(0, Math.min(32, Number(n.value))); });
+      b("s-mempty", (n) => { p.empty_text = n.value; });
+      b("s-mbadge", (n) => { p.show_badges = n.checked; });
+      b("s-mreq", (n) => { p.show_requester = n.checked; });
+      b("s-mnum", (n) => { p.show_numbers = n.checked; });
+      b("s-mblur", (n) => { p.glass_blur = n.checked; });
+      b("s-bgif", (n) => { p.idle_gif = n.value; });
+      b("s-bstay", (n) => { p.stay_s = Math.max(10, Number(n.value)); });
+      b("s-bmax", (n) => { p.max_buddies = Math.max(1, Number(n.value)); });
+      b("s-bw", (n) => { p.gif_w = Math.max(24, Number(n.value)); });
+      b("s-bh", (n) => { p.gif_h = Math.max(24, Number(n.value)); });
+      b("s-bjg", (n) => { p.jump_on_gift = n.checked; });
+      b("s-bjf", (n) => { p.jump_on_follow = n.checked; });
+      b("s-bdg", (n) => { p.dance_on_goal = n.checked; });
+      b("s-btop", (n) => { p.keep_top3 = n.checked; });
+      b("s-html", (n) => { p.custom_html = n.value; });
+      b("s-css", (n) => { p.custom_css = n.value; });
+
+      if (p.type === "alertbox") {
+        const ev = p.events[activeAlertEvent];
+        b("ev-tts", (n) => { ev.tts = n.checked; });
+        b("ev-med", (n) => { ev.media = n.value; renderSettingsSection(); });
+        b("ev-aud", (n) => { ev.audio = n.value; });
+        bindSliderPair("ev-vol", 0, 100, (v) => { ev.volume = v; });
+        b("ev-msg", (n) => { ev.message = n.value; });
+        b("ev-dur", (n) => { ev.duration = Number(n.value); });
+        b("ev-maxlen", (n) => { ev.max_name_len = Number(n.value); });
+        b("ev-ent", (n) => { ev.enter = n.value; });
+        b("ev-ents", (n) => { ev.anim_s = Number(n.value); });
+        b("ev-ext", (n) => { ev.exit = n.value; });
+        b("ev-exts", (n) => { ev.exit_s = Number(n.value); });
+        b("ev-tent", (n) => { ev.text_enter = n.value; });
+        b("ev-taft", (n) => { ev.show_text_after = Number(n.value); });
+        b("ev-rand", (n) => { ev.random_variation = n.checked; });
+      }
+    }
+
+    function toggleAlertEnabled(k, checked) { const p = selPanel(); if (p?.events?.[k]) p.events[k].enabled = checked; }
+    function setAlertTab(k) { activeAlertEvent = k; renderSettingsSection(); }
+    function setAlertLayout(l) { const p = selPanel(); if (p?.events?.[activeAlertEvent]) { p.events[activeAlertEvent].layout = l; renderSettingsSection(); } }
+    function setTypoTab(t) { typoSubTab = t; renderTypoSection(); }
+
+    let pendingUploadKind = "media";
+    function triggerUpload(kind) {
+      pendingUploadKind = kind;
+      document.getElementById(kind === "audio" ? "file-upload-audio" : "file-upload-media").click();
+    }
+
+    async function handleAssetUpload(file, kind) {
+      if (!file) return;
+      const res = await fetch(`/api/assets/upload?name=${encodeURIComponent(file.name)}`, {
+        method: "POST", body: await file.arrayBuffer()
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) { toast(`Upload failed: ${data.error || "error"}`); return; }
+      assets = await (await fetch("/api/assets")).json();
+      if (kind === "buddy") {
+        const p = selPanel();
+        if (p) p.idle_gif = data.filename;
+      } else {
+        const ev = selPanel()?.events?.[activeAlertEvent];
+        if (ev) {
+          if (kind === "media") ev.media = data.filename;
+          else ev.audio = data.filename;
+        }
+      }
+      toast(`Uploaded ${data.filename}`);
+      renderSettingsSection();
+    }
+
+    document.getElementById("file-upload-media").onchange = (e) => { handleAssetUpload(e.target.files?.[0], pendingUploadKind); e.target.value = ""; };
+    document.getElementById("file-upload-audio").onchange = (e) => { handleAssetUpload(e.target.files?.[0], "audio"); e.target.value = ""; };
+
+    function addVariation() {
+      const p = selPanel(); if (!p?.events?.[activeAlertEvent]) return;
+      const name = prompt("Variation name (e.g. Mega Gift 100+):"); if (!name) return;
+      const amount = Number(prompt("Required amount/coins (e.g. 100):", "100") || "0");
+      const cond = prompt("Condition: min (at least) or exact", "min");
+      if (!["min", "exact"].includes(cond)) return;
+      const chance = Number(prompt("Chance % (1-100):", "100") || "100");
+      const ev = p.events[activeAlertEvent];
+      ev.variations = ev.variations || [];
+      ev.variations.push({ name, enabled: true, condition: cond, amount, chance, media: ev.media || "", audio: ev.audio || "", message: ev.message || "{name}" });
+      renderSettingsSection();
+    }
+    function delVariation(i) { selPanel()?.events?.[activeAlertEvent]?.variations?.splice(i, 1); renderSettingsSection(); }
+
+    function testAlertAudio() {
+      const ev = selPanel()?.events?.[activeAlertEvent];
+      if (!ev?.audio) { toast("No audio selected (uses built-in chime)."); return; }
+      if (previewAudio) { previewAudio.pause(); previewAudio.src = ""; }
+      previewAudio = new Audio(`/assets/${encodeURIComponent(ev.audio)}`);
+      previewAudio.volume = Math.max(0, Math.min(1, ((doc.master_alert_volume ?? 100) / 100) * ((ev.volume ?? 85) / 100)));
+      previewAudio.play().catch(() => {});
+    }
+
+    async function emulate(kind) {
+      document.getElementById("pop-emulate").classList.remove("open");
+      if (document.getElementById("chk-live-obs").checked) {
+        await fetch(`/api/simulate/${kind}`, { method: "POST" });
+        toast(`Sent ${kind.toUpperCase()} live to OBS!`);
+        return;
+      }
+      const box = curPreset().panels.find((p) => p.enabled && p.type === "alertbox");
+      const ev = box?.events?.[kind];
+      if (!box || !ev) { toast("Add an enabled AlertBox first."); return; }
+
+      const layer = document.getElementById("preview-layer");
+      layer.innerHTML = "";
+      const card = document.createElement("div");
+      card.style.position = "absolute";
+      card.style.left = `${Math.round(box.x * SCALE)}px`;
+      card.style.top = `${Math.round(box.y * SCALE)}px`;
+      card.style.width = `${Math.round(box.w * SCALE)}px`;
+      card.style.height = `${Math.round(box.h * SCALE)}px`;
+      card.style.display = "flex";
+      card.style.flexDirection = ev.layout === "column" || ev.layout === "overlap" ? "column" : "row";
+      card.style.alignItems = "center"; card.style.justifyContent = "center"; card.style.gap = "8px";
+      card.style.padding = "8px"; card.style.borderRadius = `${Math.round((box.radius ?? 20) * SCALE)}px`;
+      card.style.background = box.has_bg ? `rgba(14,16,24,${(box.opacity ?? 88) / 100})` : "transparent";
+      card.style.border = box.border ? `2px solid ${ev.accent || box.accent || "#25f4ee"}` : "none";
+      card.style.fontSize = `${Math.max(11, Math.round((ev.size || 34) * SCALE))}px`;
+      card.style.fontWeight = "800"; card.style.textAlign = "center";
+
+      const sample = (ev.message || "{name}")
+        .replace(/\{name\}/g, `<span class="hl-var hl-pulse" style="color:${ev.accent || "#25f4ee"};">@test_viewer</span>`)
+        .replace(/\{gift\}/g, "Galaxy").replace(/\{count\}/g, "1").replace(/\{coins\}/g, "100")
+        .replace(/\{label\}/g, "Stream Goal").replace(/\{target\}/g, "500");
+      const img = ev.media ? `<img src="/assets/${encodeURIComponent(ev.media)}" style="max-height:70%;max-width:36%;object-fit:contain;border-radius:6px;" />` : "";
+      card.innerHTML = `${img}<div>${sample}</div>`;
+      card.style.animation = `${ev.enter || "fadeInUp"} ${Number(ev.anim_s || 0.45)}s ease forwards`;
+      layer.appendChild(card);
+      if (ev.audio) testAlertAudio();
+      setTimeout(() => {
+        card.style.animation = `${ev.exit || "fadeOutDown"} ${Number(ev.exit_s || 0.45)}s ease forwards`;
+        setTimeout(() => { layer.innerHTML = ""; }, Number(ev.exit_s || 0.45) * 1000 + 80);
+      }, Math.max(1200, Number(ev.duration || 3.5) * 1000));
+      toast(`Previewed ${kind.toUpperCase()} in studio!`);
+    }
+
+    function addBuddyTier() {
+      const p = selPanel(); if (!p) return;
+      p.tiers = p.tiers || [];
+      p.tiers.push({ min_coins: 100, gif: "", font: "Segoe UI", color: "#25f4ee" });
+      renderSettingsSection();
+    }
+    function delBuddyTier(i) { selPanel()?.tiers?.splice(i, 1); renderSettingsSection(); }
+    function updBuddyTier(i, k, v) { const t = selPanel()?.tiers?.[i]; if (t) t[k] = v; }
+
+    function addWidget(type, labelKind) {
+      document.getElementById("pop-add").classList.remove("open");
+      pushUndo();
+      const id = `${type}_${Date.now().toString(36)}`;
+      const base = {
+        id, type, name: labelKind ? labelKind.replace("_", " ") : type.toUpperCase(),
+        enabled: true, locked: false, x: 140, y: 620, w: 680, h: 140,
+        accent: "#25f4ee", has_bg: true, opacity: 84, radius: 18, font: "Segoe UI", font_size: 28,
+        border: true, align: "left", custom_css: ""
+      };
+      if (type === "label") { base.label_kind = labelKind || "latest_follower"; base.label_template = labelKind === "total_followers" ? "Followers: {count}" : "Latest: {name}"; base.h = 84; }
+      else if (type === "goal") { base.goal_kind = "coins"; base.goal_style = "bar"; base.goal_target = 500; base.goal_step = 500; base.goal_auto_level_up = false; base.h = 130; }
+      else if (type === "top3") { base.name = "Leaderboard"; base.lb_mode = "mixed"; base.lb_limit = 5; base.w = 420; base.h = 340; }
+      else if (type === "sr_banner") { base.name = "Song Request Banner"; base.open_text = "Ask for a song with !sr"; base.closed_text = "Song requests closed"; base.h = 76; base.align = "center"; }
+      else if (type === "music") { base.name = "Music Queue"; base.max_next = 2; base.song_anim = "slideInLeft"; base.h = 210; }
+      else if (type === "buddies") { base.name = "Live Buddies"; base.h = 220; base.gif_w = 64; base.gif_h = 64; }
+      else if (type === "custom") { base.custom_html = "<div>Custom HTML Widget</div>"; }
+      curPreset().panels.push(base);
+      selectedId = id;
+      renderAll();
+    }
+
+    function centerWidget(axis) {
+      const p = selPanel(); if (!p || p.locked) return;
+      pushUndo();
+      if (axis === "h") p.x = Math.round((1080 - p.w) / 2);
+      if (axis === "v") p.y = Math.round((1920 - p.h) / 2);
+      renderCanvas(); renderPosSection();
+    }
+    function toggleGrid() { pushUndo(); curPreset().show_grid = !curPreset().show_grid; renderCanvas(); }
+    function toggleSafe() { pushUndo(); curPreset().show_safe_zones = !curPreset().show_safe_zones; renderCanvas(); }
+
+    function renderPresetSelect() {
+      const sel = document.getElementById("preset-select");
+      sel.innerHTML = "";
+      for (const n of Object.keys(doc.presets)) {
+        const o = document.createElement("option"); o.value = n; o.textContent = n;
+        if (n === activePresetName) o.selected = true;
+        sel.appendChild(o);
+      }
+      const mv = doc.master_alert_volume ?? 100;
+      document.getElementById("master-vol").value = mv;
+      document.getElementById("master-vol-num").value = mv;
+    }
+
+    function renderAll() {
+      motion.checked = !!doc.reduce_motion;
+      document.documentElement.classList.toggle("reduce-motion", motion.checked);
+      renderPresetSelect(); renderCanvas(); renderLayers(); renderSidebars(); }
+
+    async function waitForOverlay(revision, name) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 750));
+        if (saving || doc?.revision !== revision || JSON.stringify(doc) !== saved) return;
+        try {
+          const receipt = await (await fetch("/api/overlay-applied", {cache: "no-store"})).json();
+          if (receipt?.revision === revision && receipt.name === name && doc.revision === revision
+              && !saving && JSON.stringify(doc) === saved) {
+            status("Saved · Overlay updated");
+            return;
+          }
+        } catch { return; }
+      }
+    }
+
+    async function savePresets() {
+      if (saving || !doc) return;
+      doc.active_preset = activePresetName;
+      doc.revision = crypto.randomUUID();
+      const payload = JSON.stringify(doc);
+      saving = true;
+      saveButton.disabled = true;
+      status("Saving…");
+      try {
+        const response = await fetch("/api/presets", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: payload
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw new Error(result.error || "Service unavailable");
+        saved = payload;
+        const sent = JSON.parse(payload);
+        waitForOverlay(sent.revision, sent.active_preset);
+        status(JSON.stringify(doc) === saved ? "Saved locally" : "Unsaved changes");
+      } catch (error) {
+        status("Save failed. Retry or export a copy. " + error.message, true);
+      } finally {
+        saving = false;
+        saveButton.disabled = false;
+      }
+    }
+
+    window.addEventListener("keydown", (e) => {
+      if (!doc || e.isComposing || e.target.isContentEditable) return;
+      if (e.key === "Escape") {
+        document.querySelectorAll(".popover.open").forEach(pop => pop.classList.remove("open"));
+        if (main.dataset.pane === "properties") showPane("layers");
+        return;
+      }
+      if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); savePresets(); }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); savePresets(); return; }
+      const p = selPanel(); if (!p) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault(); pushUndo();
+        const c = JSON.parse(JSON.stringify(p)); c.id = `${p.type}_${Date.now().toString(36)}`;
+        c.x = Math.min(1080 - c.w, c.x + 24); c.y = Math.min(1920 - c.h, c.y + 24);
+        curPreset().panels.push(c); selectedId = c.id; renderAll(); return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && !p.locked && !e.target.closest("button")) {
+        e.preventDefault(); pushUndo();
+        const list = curPreset().panels;
+        const i = list.findIndex((x) => x.id === p.id);
+        if (i >= 0) { list.splice(i, 1); selectedId = list[0]?.id || null; renderAll(); }
+        return;
+      }
+      if (p.locked) return;
+      if (e.target.closest("button") || !e.key.startsWith("Arrow") || e.altKey || e.metaKey || e.ctrlKey) return;
+      if (!e.repeat) pushUndo();
+      const step = e.shiftKey ? 10 : 1;
+      if (e.key === "ArrowLeft") { e.preventDefault(); p.x = Math.max(0, p.x - step); renderCanvas(); renderPosSection(); }
+      if (e.key === "ArrowRight") { e.preventDefault(); p.x = Math.min(1080 - p.w, p.x + step); renderCanvas(); renderPosSection(); }
+      if (e.key === "ArrowUp") { e.preventDefault(); p.y = Math.max(0, p.y - step); renderCanvas(); renderPosSection(); }
+      if (e.key === "ArrowDown") { e.preventDefault(); p.y = Math.min(1920 - p.h, p.y + step); renderCanvas(); renderPosSection(); }
+    });
+
+    document.getElementById("preset-select").onchange = (e) => { activePresetName = e.target.value; selectedId = curPreset().panels[0]?.id || null; renderAll(); };
+    function installPreset(name, preset) {
+      name = name.trim();
+      if (!name || !Array.isArray(preset?.panels)) throw new Error("Invalid preset");
+      if (Object.hasOwn(doc.presets, name)) {
+        const choice = prompt("Scene already exists. Type a new name to keep both, or enter the original name to replace it.", name + " copy");
+        if (!choice?.trim()) return;
+        name = choice.trim();
+        if (Object.hasOwn(doc.presets, name) && !confirm("Replace " + name + "?")) return;
+      }
+      pushUndo();
+      doc.presets = {...doc.presets, [name]: structuredClone(preset)};
+      activePresetName = name;
+      selectedId = curPreset().panels[0]?.id ?? null;
+      renderAll();
+    }
+    document.getElementById("btn-new-preset").onclick = () => {
+      const name = prompt("New scene preset name (e.g. GAMING):"); if (!name?.trim()) return;
+      installPreset(name, curPreset());
+    };
+    document.getElementById("btn-copy-url").onclick = async () => {
+      const url = location.origin + "/overlay?preset=" + encodeURIComponent(activePresetName);
+      try {
+        await navigator.clipboard.writeText(url);
+        toast("OBS link copied");
+      } catch {
+        prompt("Copy the OBS link manually", url);
+      }
+    };
+    document.getElementById("btn-save").onclick = savePresets;
+    bindSliderPair("master-vol", 0, 100, (v) => { doc.master_alert_volume = v; });
+
+    document.getElementById("btn-export").onclick = () => {
+      const blob = new Blob([JSON.stringify({ name: activePresetName, preset: curPreset() }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `${activePresetName}.ttl-overlay.json`; a.click();
+      toast(`Exported ${activePresetName}.ttl-overlay.json`);
+    };
+    document.getElementById("btn-import").onclick = () => document.getElementById("file-import").click();
+    document.getElementById("file-import").onchange = async (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      try {
+        const parsed = JSON.parse(await f.text());
+        const name = parsed.name || f.name.replace(/\.json$/i, "");
+        installPreset(name, parsed.preset);
+      } catch { toast("Invalid preset JSON."); }
+      e.target.value = "";
+    };
+
+    async function loadStudio() {
+      main.inert = true;
+      document.querySelectorAll("header button:not(#retry), #preset-select").forEach(el => el.disabled = true);
+      status("Loading…");
+      try {
+        const response = await fetch("/api/presets");
+        if (!response.ok) throw new Error();
+        const next = await response.json();
+        const name = Object.hasOwn(next.presets, next.active_preset) ? next.active_preset : Object.keys(next.presets)[0];
+        if (!Array.isArray(next.presets[name]?.panels)) throw new Error();
+        doc = next;
+        activePresetName = name;
+        selectedId = curPreset().panels[0]?.id ?? null;
+        saved = JSON.stringify(doc);
+        assets = await fetch("/api/assets").then(r => r.ok ? r.json() : assets).catch(() => assets);
+        fitStage();
+        renderAll();
+        main.inert = false;
+        document.querySelectorAll("header button, #preset-select").forEach(el => el.disabled = false);
+        status("Saved locally");
+      } catch {
+        doc = null;
+        status("Cannot load presets. Check TTL ADVANCE and retry.", true);
+      }
+    }
+    retry.onclick = () => doc ? savePresets() : loadStudio();
+    loadStudio();
+    async function syncTheme() {
+      try {
+        const {theme, language, roles} = await (await fetch("/api/state")).json();
+        if (!theme) return;
+        const root = document.documentElement;
+        const colors = {bg: theme.bg, surface: theme.panel, "surface-2": theme.widget,
+          "surface-3": theme.widget, text: theme.text, border: theme.border, accent: theme.accent};
+        for (const [key, rgb] of Object.entries(colors)) root.style.setProperty("--" + key, "rgb(" + rgb.join(",") + ")");
+        if (roles) {
+          for (const [key, rgb] of Object.entries(roles)) {
+            root.style.setProperty("--" + (key === "focus" ? "cyan" : key), "rgb(" + rgb.join(",") + ")");
+          }
+        }
+        root.style.colorScheme = theme.dark ? "dark" : "light";
+        document.body.style.fontFamily = '"Segoe UI", ' + ({"ja-JP": "Meiryo", "zh-TW": "Microsoft JhengHei"}[language] || "Microsoft YaHei") + ", system-ui, sans-serif";
+      } catch { /* Keep the local palette while disconnected. */ }
+    }
+    syncTheme();
+    setInterval(syncTheme, 5000);
+  </script>
+</body>
+</html>

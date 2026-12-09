@@ -1,0 +1,8 @@
+{
+  "id": "ai-tts-edge",
+  "name": "AI Neural Voice TTS (Edge-TTS, 0 GPU)",
+  "version": "0.1.0",
+  "kind": "process",
+  "permissions": ["events:read", "tts:speak"],
+  "entry": "ai_tts.py"
+}

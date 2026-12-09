@@ -1,0 +1,12 @@
+/target
+/data
+ttl_advance.toml
+mod_log.json
+overlay_presets.json
+spotify_tokens.json
+/overlay_assets
+/profiles
+/.impeccable
+*.log
+.DS_Store
+Thumbs.db
