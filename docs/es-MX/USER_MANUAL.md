@@ -2,6 +2,8 @@
 
 [English](../en/USER_MANUAL.md) · **Español (México)** · [日本語](../ja/USER_MANUAL.md) · [简体中文](../zh-CN/USER_MANUAL.md)
 
+![Ventana principal de TTL ADVANCE](../screenshots/hero-main-window.png)
+
 ## 1. Ventana principal y barra de menús
 
 TTL ADVANCE usa un diseño de escritorio acoplable, estilo **OBS Studio** (~25–40 MB de RAM):
@@ -17,6 +19,8 @@ TTL ADVANCE usa un diseño de escritorio acoplable, estilo **OBS Studio** (~25�
 ---
 
 ## 2. Paquetes de diseño e idiomas (`Archivo → Preferencias → Paquetes de diseño e idioma`)
+
+![Paquetes de diseño e idioma](../screenshots/preferences-design-packs.png)
 
 - **Paquetes de diseño integrados:**
   - **Onyx (predeterminado):** interfaz oscura elegante (`#14151c` / `#fe2c55`).
@@ -40,6 +44,10 @@ TTL ADVANCE usa un diseño de escritorio acoplable, estilo **OBS Studio** (~25�
 
 ## 3. Chat, moderación y panel `Control de Directo`
 
+| Chat | Control de Directo |
+| :---: | :---: |
+| ![Chat y moderación](../screenshots/chat-moderation.png) | ![Controles y audio](../screenshots/start-live-panel.png) |
+
 - **Panel de chat:**
   - La barra superior muestra en vivo **Monedas · Espectadores · Me gusta · Seguidores**, **TTS: ON/OFF** y **Saltar / Silenciar TTS**.
   - Cada fila tiene una **franja lateral izquierda de 4 px** personalizable (en `Preferencias → Colores laterales del chat`) para No seguidores, Seguidores, `[MOD]`, `[ME]` Streamer, Fanclub/Subs, Regalos y Follows; así el texto se mantiene limpio y legible.
@@ -52,9 +60,13 @@ TTL ADVANCE usa un diseño de escritorio acoplable, estilo **OBS Studio** (~25�
   - **TTS: ON/OFF** — Activa o desactiva el TTS por audio de OBS.
   - **Volumen de overlay y Volumen de TTS** — Deslizadores rápidos con botones de silencio instantáneo.
 
+![Ajustes de moderación y seguridad de la cuenta](../screenshots/preferences-moderation.png)
+
 ---
 
 ## 4. Peticiones de música con Spotify Premium (verificación de espectador activo)
+
+![Spotify Premium y reglas de peticiones](../screenshots/preferences-spotify.png)
 
 1. Crea una app en el Spotify Developer Dashboard y configura la Redirect URI como:
    ```text
@@ -92,6 +104,8 @@ Agrega un widget **Live Buddies** en Overlay Studio (`http://127.0.0.1:17845/edi
 ## 7. Addon independiente SteamVR HUD (sin OVR Toolkit)
 
 ### Uso del HUD independiente
+
+![Preferencias del VR HUD](../screenshots/preferences-vr-hud.png)
 
 Configura el acoplamiento predeterminado, la opacidad, el tamaño físico, el tamaño del texto y el número de filas en **Preferencias → VR HUD**. Elige **OSC y VR → Launch standalone HUD** para abrirlo directamente en SteamVR. Usa la API `IVROverlay` de OpenVR.
 

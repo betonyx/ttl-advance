@@ -4,6 +4,8 @@
 
 TTL ADVANCE はメインのデスクトップアプリを純粋なネイティブ Rust（`egui`、約 25〜40 MB の RAM）に保ちながら、`http://127.0.0.1:17845/editor` で **StreamElements 風の 9:16 オーバーレイスタジオ** をローカル配信します。
 
+![オーバーレイスタジオのエディター](../screenshots/overlay-studio-editor.png)
+
 > **配信中は追加 RAM 0 MB:** シーンの設計や調整をするときだけオーバーレイスタジオを開き、**Save Live** をクリックしてブラウザタブを閉じます。OBS は 1 つのローカル Browser Source URL から直接シーンをレンダリングします。
 
 ---

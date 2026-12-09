@@ -2,6 +2,8 @@
 
 **English** · [Español (México)](es-MX/README.md) · [日本語](ja/README.md) · [简体中文](zh-CN/README.md)
 
+![TTL ADVANCE main window](screenshots/hero-main-window.png)
+
 TTL ADVANCE is a lightweight, MIT-licensed TikTok Live companion for OBS Studio. Documentation is organized by language so every page can be maintained and reviewed independently.
 
 ---

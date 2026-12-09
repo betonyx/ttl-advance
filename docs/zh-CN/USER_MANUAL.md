@@ -2,6 +2,8 @@
 
 [English](../en/USER_MANUAL.md) · [Español (México)](../es-MX/USER_MANUAL.md) · [日本語](../ja/USER_MANUAL.md) · **简体中文**
 
+![TTL ADVANCE 主窗口](../screenshots/hero-main-window.png)
+
 ## 1. 主窗口与菜单栏
 
 TTL ADVANCE 采用简洁、可停靠的 **OBS Studio 风格**桌面布局（约 25–40 MB 内存）：
@@ -17,6 +19,8 @@ TTL ADVANCE 采用简洁、可停靠的 **OBS Studio 风格**桌面布局（约 
 ---
 
 ## 2. 设计包与语言（`文件 → 设置 → 设计包与语言`）
+
+![设计包与语言设置](../screenshots/preferences-design-packs.png)
 
 - **内置设计包：**
   - **Onyx（默认）：** 简洁深色 UI（`#14151c` / `#fe2c55`）。
@@ -40,6 +44,10 @@ TTL ADVANCE 采用简洁、可停靠的 **OBS Studio 风格**桌面布局（约 
 
 ## 3. 聊天、审核与 `开播控制` 面板
 
+| 聊天 | 开播控制 |
+| :---: | :---: |
+| ![聊天与审核](../screenshots/chat-moderation.png) | ![开播控制与音频](../screenshots/start-live-panel.png) |
+
 - **聊天面板：**
   - 顶部栏实时显示 **金币 · 观众 · 点赞 · 关注**、**TTS: 开/关** 和 **跳过 / 静音 TTS**。
   - 每行都有可自定义的 **4 px 左侧色条**（在 `设置 → 聊天侧边颜色` 中配置），用于非粉丝、粉丝、`[MOD]`、`[ME]` 主播、粉丝团/订阅、礼物和关注，让消息文本保持干净易读。
@@ -52,9 +60,13 @@ TTL ADVANCE 采用简洁、可停靠的 **OBS Studio 风格**桌面布局（约 
   - **TTS: 开/关** — 启用或禁用 OBS 音频 TTS。
   - **Overlay 音量与 TTS 音量** — 带即时静音按钮的快捷滑块。
 
+![审核与主账号安全设置](../screenshots/preferences-moderation.png)
+
 ---
 
 ## 4. Spotify Premium 点歌（活跃观众检查）
+
+![Spotify Premium 与点歌规则](../screenshots/preferences-spotify.png)
 
 1. 在 Spotify Developer Dashboard 创建应用，并将重定向 URI 设置为：
    ```text
@@ -92,6 +104,8 @@ TTL ADVANCE 采用简洁、可停靠的 **OBS Studio 风格**桌面布局（约 
 ## 7. 独立 SteamVR HUD 插件（无需 OVR Toolkit）
 
 ### 使用独立 HUD
+
+![VR HUD 设置](../screenshots/preferences-vr-hud.png)
 
 在 **设置 → VR HUD** 中设置默认附着位置、不透明度、物理尺寸、文字大小和行数。选择 **OSC 与 VR → Launch standalone HUD** 可直接在 SteamVR 中打开。它使用 OpenVR 的 `IVROverlay` API。
 

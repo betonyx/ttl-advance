@@ -6,6 +6,8 @@
 
 TTL ADVANCE 将视频编码和场景保留在 OBS 内（通过 Restream.io 或你的官方推流），同时为你提供一个超轻量（约 25–40 MB 内存）的可停靠桌面工作区，用于实时聊天、一键审核、OBS 控制，以及面向 Overlay、通用 OSC 和插件的开放本地 Event Bus。
 
+![TTL ADVANCE 主窗口](docs/screenshots/hero-main-window.png)
+
 ---
 
 ## 主要功能（阶段 1 — 核心 MVP）
@@ -52,6 +54,24 @@ cargo run --release
 3. 在 **TTL ADVANCE → 设置** 中输入你的 TikTok `@handle`：
    - 点击 **连接聊天** 开始只读聊天/礼物/观众采集。
    - 点击 **打开低内存直播标签页（方案 B）** 打开直播标签页，自动配对临时令牌，拦截视频播放器并启用 `桥接就绪`。
+
+---
+
+## 截图
+
+| 停靠聊天 | 开播控制 |
+| :---: | :---: |
+| ![聊天面板](docs/screenshots/chat-moderation.png) | ![开播控制](docs/screenshots/start-live-panel.png) |
+
+| Overlay Studio | 偏好设置 |
+| :---: | :---: |
+| ![Overlay Studio 编辑器](docs/screenshots/overlay-studio-editor.png) | ![常规偏好设置](docs/screenshots/preferences-general.png) |
+
+| Celestial（浅色）主题 | OLED（纯黑）主题 |
+| :---: | :---: |
+| ![Celestial 主题](docs/screenshots/theme-celestial.png) | ![OLED 主题](docs/screenshots/theme-oled.png) |
+
+更多截图与拍摄规范：[截图清单](docs/SCREENSHOTS.md)。
 
 ---
 

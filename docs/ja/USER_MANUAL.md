@@ -2,6 +2,8 @@
 
 [English](../en/USER_MANUAL.md) · [Español (México)](../es-MX/USER_MANUAL.md) · **日本語** · [简体中文](../zh-CN/USER_MANUAL.md)
 
+![TTL ADVANCE メインウィンドウ](../screenshots/hero-main-window.png)
+
 ## 1. メインウィンドウとメニューバー
 
 TTL ADVANCE は **OBS Studio** 風のドッキング可能なデスクトップレイアウト（約 25〜40 MB の RAM）を採用しています。
@@ -17,6 +19,8 @@ TTL ADVANCE は **OBS Studio** 風のドッキング可能なデスクトップ�
 ---
 
 ## 2. デザインパックと言語（`ファイル → 設定 → デザインパックと言語`）
+
+![デザインパックと言語設定](../screenshots/preferences-design-packs.png)
 
 - **内蔵デザインパック:**
   - **Onyx（既定）:** 洗練されたダーク UI（`#14151c` / `#fe2c55`）。
@@ -40,6 +44,10 @@ TTL ADVANCE は **OBS Studio** 風のドッキング可能なデスクトップ�
 
 ## 3. チャット、モデレーション、`配信コントロール` パネル
 
+| チャット | 配信コントロール |
+| :---: | :---: |
+| ![チャットとモデレーション](../screenshots/chat-moderation.png) | ![配信コントロールと音声](../screenshots/start-live-panel.png) |
+
 - **チャットパネル:**
   - 上部バーにライブの **コイン · 視聴者 · いいね · フォロー**、**TTS: ON/OFF**、**TTS をスキップ / ミュート** を表示します。
   - 各行にはカスタマイズ可能な **4 px の左側カラーストライプ**（`設定 → チャット横の色`）があり、非フォロワー、フォロワー、`[MOD]`、`[ME]` 配信者、ファンクラブ/サブスク、ギフト、フォローを色分けします。本文は読みやすく保たれます。
@@ -52,9 +60,13 @@ TTL ADVANCE は **OBS Studio** 風のドッキング可能なデスクトップ�
   - **TTS: ON/OFF** — OBS オーディオ TTS を有効/無効にします。
   - **オーバーレイ音量 / TTS 音量** — 即時ミュートボタン付きのクイックスライダー。
 
+![モデレーションとアカウント安全設定](../screenshots/preferences-moderation.png)
+
 ---
 
 ## 4. Spotify Premium 楽曲リクエスト（アクティブ視聴者チェック）
+
+![Spotify Premium と楽曲リクエスト設定](../screenshots/preferences-spotify.png)
 
 1. Spotify Developer Dashboard でアプリを作成し、リダイレクト URI を次に設定します:
    ```text
@@ -92,6 +104,8 @@ TTL ADVANCE は **OBS Studio** 風のドッキング可能なデスクトップ�
 ## 7. 単体 SteamVR HUD アドオン（OVR Toolkit 不要）
 
 ### 単体 HUD の使い方
+
+![VR HUD 設定](../screenshots/preferences-vr-hud.png)
 
 **設定 → VR HUD** で既定のアタッチメント、不透明度、物理サイズ、テキストサイズ、行数を設定します。**OSC と VR → Launch standalone HUD** を選ぶと SteamVR で直接開きます。OpenVR の `IVROverlay` API を使用します。
 

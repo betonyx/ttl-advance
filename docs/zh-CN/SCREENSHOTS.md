@@ -4,6 +4,12 @@
 
 用此清单拍摄能提升 GitHub 首页和发布说明可用性的图片。最终文件保存在 `docs/screenshots/`。
 
+## 0. 已包含的截图
+
+以下文件已保存在 `docs/screenshots/`，并已链接到 README 和用户手册：
+
+`hero-main-window.png`、`chat-moderation.png`、`start-live-panel.png`、`overlay-studio-editor.png`、`preferences-general.png`、`preferences-design-packs.png`、`preferences-spotify.png`、`preferences-moderation.png`、`preferences-vr-hud.png`、`theme-celestial.png`、`theme-oled.png`。
+
 ## 1. 拍摄规则
 
 - **格式：** PNG、sRGB，UI 截图不要透明背景。
@@ -72,5 +78,3 @@
 ## 6. 发布前最终检查
 
 发布前确认所有截图中都不含个人数据、令牌或真实观众名。
-
-> **注意：** 目前 `src/i18n.rs` 中的日文/中文标签已乱码为 `?`。在拍摄 `ja`/`zh` 截图之前，需要先修复代码中的编码问题。

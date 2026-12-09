@@ -6,6 +6,8 @@ Un acompañante ligero y modular para **TikTok Live** en **OBS Studio**, con lic
 
 TTL ADVANCE mantiene la codificación de video y las escenas dentro de OBS (vía Restream.io o tu ingesta oficial), mientras te ofrece un espacio de trabajo de escritorio acoplable, ultra ligero (~25–40 MB de RAM), para chat en vivo, moderación en 1 clic, control de OBS y un Event Bus local abierto para overlays, OSC universal y addons.
 
+![Ventana principal de TTL ADVANCE](docs/screenshots/hero-main-window.png)
+
 ---
 
 ## Funciones principales (Fase 1 — MVP base)
@@ -52,6 +54,24 @@ cargo run --release
 3. En **TTL ADVANCE → Preferencias**, escribe tu `@handle` de TikTok:
    - Haz clic en **Conectar chat** para iniciar la ingesta de chat/regalos/espectadores de solo lectura.
    - Haz clic en **Abrir Pestaña Live (Opción B)** para abrir tu pestaña en vivo, emparejar automáticamente el token efímero, bloquear el reproductor de video y activar `PUENTE LISTO`.
+
+---
+
+## Capturas
+
+| Chat acoplado | Control de Directo |
+| :---: | :---: |
+| ![Panel de chat](docs/screenshots/chat-moderation.png) | ![Control de Directo](docs/screenshots/start-live-panel.png) |
+
+| Overlay Studio | Preferencias |
+| :---: | :---: |
+| ![Editor de Overlay Studio](docs/screenshots/overlay-studio-editor.png) | ![Preferencias generales](docs/screenshots/preferences-general.png) |
+
+| Tema Celestial (claro) | Tema OLED (negro puro) |
+| :---: | :---: |
+| ![Tema Celestial](docs/screenshots/theme-celestial.png) | ![Tema OLED](docs/screenshots/theme-oled.png) |
+
+Más capturas y reglas de captura: [lista de capturas](docs/SCREENSHOTS.md).
 
 ---
 

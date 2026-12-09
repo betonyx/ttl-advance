@@ -4,6 +4,12 @@
 
 Usa esta lista para capturar las imágenes que hacen útil la portada de GitHub y las notas de la release. Guarda los archivos finales en `docs/screenshots/`.
 
+## 0. Capturas ya incluidas
+
+Estos archivos ya están en `docs/screenshots/` y enlazados en los README y manuales:
+
+`hero-main-window.png`, `chat-moderation.png`, `start-live-panel.png`, `overlay-studio-editor.png`, `preferences-general.png`, `preferences-design-packs.png`, `preferences-spotify.png`, `preferences-moderation.png`, `preferences-vr-hud.png`, `theme-celestial.png`, `theme-oled.png`.
+
 ## 1. Reglas de captura
 
 - **Formato:** PNG, sRGB, sin transparencia para capturas de UI.

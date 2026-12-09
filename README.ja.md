@@ -6,6 +6,8 @@
 
 TTL ADVANCE は動画エンコードとシーンを OBS 内（Restream.io または公式インジェスト）に保ちながら、ライブチャット、1 クリックモデレーション、OBS 制御、そしてオーバーレイ・ユニバーサル OSC・アドオン向けのオープンなローカル Event Bus を備えた、超軽量（約 25〜40 MB の RAM）のドッキング可能なデスクトップワークスペースを提供します。
 
+![TTL ADVANCE メインウィンドウ](docs/screenshots/hero-main-window.png)
+
 ---
 
 ## 主な機能（フェーズ 1 — コア MVP）
@@ -52,6 +54,24 @@ cargo run --release
 3. **TTL ADVANCE → 設定** で TikTok の `@handle` を入力します:
    - **チャットに接続** をクリックして、読み取り専用のチャット/ギフト/視聴者取り込みを開始します。
    - **Live タブを開く（オプション B）** をクリックしてライブタブを開き、一時トークンを自動ペアリングし、動画プレーヤーをブロックして `ブリッジ準備完了` を有効にします。
+
+---
+
+## スクリーンショット
+
+| ドッキングチャット | 配信コントロール |
+| :---: | :---: |
+| ![チャットパネル](docs/screenshots/chat-moderation.png) | ![配信コントロール](docs/screenshots/start-live-panel.png) |
+
+| オーバーレイスタジオ | 設定 |
+| :---: | :---: |
+| ![オーバーレイスタジオ](docs/screenshots/overlay-studio-editor.png) | ![一般設定](docs/screenshots/preferences-general.png) |
+
+| Celestial（ライト）テーマ | OLED（純黒）テーマ |
+| :---: | :---: |
+| ![Celestial テーマ](docs/screenshots/theme-celestial.png) | ![OLED テーマ](docs/screenshots/theme-oled.png) |
+
+その他の画像と撮影ガイド: [スクリーンショット一覧](docs/SCREENSHOTS.md)。
 
 ---
 

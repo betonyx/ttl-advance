@@ -4,6 +4,8 @@
 
 TTL ADVANCE mantiene la app de escritorio en Rust nativo puro (`egui`, ~25–40 MB de RAM) mientras sirve localmente un **Overlay Studio 9:16 estilo StreamElements** en `http://127.0.0.1:17845/editor`.
 
+![Editor de Overlay Studio](../screenshots/overlay-studio-editor.png)
+
 > **0 MB de RAM extra durante el directo:** abre Overlay Studio solo cuando diseñes o ajustes escenas, haz clic en **Save Live** y cierra la pestaña del navegador. OBS renderiza tu escena directamente desde una sola URL de Browser Source local.
 
 ---

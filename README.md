@@ -6,6 +6,8 @@ A lightweight, modular, **MIT-licensed** TikTok Live companion for **OBS Studio*
 
 TTL ADVANCE keeps video encoding and scenes inside OBS (via Restream.io or your official ingest) while giving you an ultra-lightweight (~25–40 MB RAM) dockable desktop workspace for live chat, 1-click moderation, OBS control, and an open local Event Bus for overlays, Universal OSC, and addons.
 
+![TTL ADVANCE main window](docs/screenshots/hero-main-window.png)
+
 ---
 
 ## Key Features (Phase 1 — Core MVP)
@@ -52,6 +54,24 @@ cargo run --release
 3. In **TTL ADVANCE → Settings**, enter your TikTok `@handle`:
    - Click **Start Live** to start read-only chat/gift/viewer ingestion.
    - Click **Open Low-RAM Live Tab (Option B)** to open your live tab, auto-pair the ephemeral token, block the video player, and enable `WRITE BRIDGE: READY`.
+
+---
+
+## Screenshots
+
+| Docked chat | Live controls |
+| :---: | :---: |
+| ![Chat panel](docs/screenshots/chat-moderation.png) | ![Live controls](docs/screenshots/start-live-panel.png) |
+
+| Overlay Studio | Preferences |
+| :---: | :---: |
+| ![Overlay Studio editor](docs/screenshots/overlay-studio-editor.png) | ![General preferences](docs/screenshots/preferences-general.png) |
+
+| Celestial (light) theme | OLED (pure black) theme |
+| :---: | :---: |
+| ![Celestial theme](docs/screenshots/theme-celestial.png) | ![OLED theme](docs/screenshots/theme-oled.png) |
+
+More captures and capture guidelines: [screenshot checklist](docs/SCREENSHOTS.md).
 
 ---
 

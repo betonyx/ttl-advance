@@ -1,5 +1,7 @@
 # TTL ADVANCE — User Manual
 
+![TTL ADVANCE main window](../screenshots/hero-main-window.png)
+
 ## 1. Main Window & Menu Bar
 
 TTL ADVANCE follows a clean, dockable **OBS Studio-style** desktop layout (~25–40 MB RAM):
@@ -15,6 +17,8 @@ TTL ADVANCE follows a clean, dockable **OBS Studio-style** desktop layout (~25�
 ---
 
 ## 2. Design Packs & Languages (`File → Preferences → Design Packs & Language`)
+
+![Design packs and language settings](../screenshots/preferences-design-packs.png)
 
 - **Built-in Design Packs:**
   - **Onyx (Default):** Sleek dark UI (`#14151c` / `#fe2c55`).
@@ -38,6 +42,10 @@ TTL ADVANCE follows a clean, dockable **OBS Studio-style** desktop layout (~25�
 
 ## 3. Chat, Moderation & `Start Live` Panel
 
+| Chat | Live controls |
+| :---: | :---: |
+| ![Chat and moderation](../screenshots/chat-moderation.png) | ![Live controls and audio](../screenshots/start-live-panel.png) |
+
 - **Chat Panel:**
   - Top bar shows live **Coins · Viewers · Likes · Follows**, **TTS: ON/OFF**, and **Skip / Mute TTS**.
   - Each row has a customizable **4px left side color stripe** (configured in `Preferences → Chat Side Colors`) for Non-Followers, Followers, `[MOD]`, `[ME]` Streamer, Fanclub/Subs, Gifts, and Follows—keeping message text clean and readable.
@@ -50,9 +58,13 @@ TTL ADVANCE follows a clean, dockable **OBS Studio-style** desktop layout (~25�
   - **TTS: ON/OFF** — Enables/disables OBS-Audio TTS.
   - **Overlay Volume & TTS Volume** — Quick sliders with instant mute buttons.
 
+![Moderation and main-account safety settings](../screenshots/preferences-moderation.png)
+
 ---
 
 ## 4. Spotify Premium Song Requests (Active Viewer Check)
+
+![Spotify Premium and song request rules](../screenshots/preferences-spotify.png)
 
 1. Create a Spotify App at the Spotify Developer Dashboard and set the Redirect URI to:
    ```text
@@ -90,6 +102,8 @@ Add a **Live Buddies** widget in Overlay Studio (`http://127.0.0.1:17845/editor`
 ## 7. Standalone SteamVR HUD Addon (No OVR Toolkit Required)
 
 ### Using the standalone HUD
+
+![VR HUD preferences](../screenshots/preferences-vr-hud.png)
 
 Set the default attachment, opacity, physical size, text size, and row count under **Preferences → VR HUD**. Choose **OSC & VR → Launch standalone HUD** to open it directly in SteamVR. It uses the OpenVR `IVROverlay` API.
 

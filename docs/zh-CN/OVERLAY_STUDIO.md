@@ -4,6 +4,8 @@
 
 TTL ADVANCE 保持主桌面应用为纯原生 Rust（`egui`，约 25–40 MB 内存），同时在 `http://127.0.0.1:17845/editor` 本地提供完整的 **StreamElements 风格 9:16 Overlay Studio**。
 
+![Overlay Studio 编辑器](../screenshots/overlay-studio-editor.png)
+
 > **直播时 0 MB 额外内存：** 只在设计或调整场景时打开 Overlay Studio，点击 **Save Live** 后关闭浏览器标签页。OBS 会直接从单个本地浏览器源 URL 渲染你的场景。
 
 ---

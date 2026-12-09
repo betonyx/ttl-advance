@@ -4,6 +4,12 @@
 
 GitHub トップページとリリースノートを分かりやすくする画像を撮るためのチェックリストです。最終ファイルは `docs/screenshots/` に保存します。
 
+## 0. 収録済みのキャプチャ
+
+次のファイルは `docs/screenshots/` にあり、README とマニュアルにリンク済みです:
+
+`hero-main-window.png`、`chat-moderation.png`、`start-live-panel.png`、`overlay-studio-editor.png`、`preferences-general.png`、`preferences-design-packs.png`、`preferences-spotify.png`、`preferences-moderation.png`、`preferences-vr-hud.png`、`theme-celestial.png`、`theme-oled.png`。
+
 ## 1. 撮影ルール
 
 - **形式:** PNG、sRGB、UI キャプチャは透過なし。
@@ -72,5 +78,3 @@ GitHub トップページとリリースノートを分かりやすくする画�
 ## 6. 公開前の最終確認
 
 公開前に、どのキャプチャにも個人情報、トークン、実際の視聴者名が残っていないことを確認してください。
-
-> **注意:** 現在 `src/i18n.rs` の日本語/中国語ラベルが文字化けして `?` になっています。`ja`/`zh` のスクリーンショットを撮る前に、コード側のエンコーディング修正が必要です。
